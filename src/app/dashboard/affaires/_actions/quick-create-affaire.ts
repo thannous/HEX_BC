@@ -6,16 +6,15 @@ import { assertCustomerLink } from "@/lib/customers/repository";
 import { z } from "zod";
 
 import {
-  getCurrentMembershipOrThrow,
   getImportOrThrow,
+  readImportFlowContext,
   type Supabase,
 } from "@/lib/affaires/import-flow-server";
 import { ensureEngineerOrAdmin } from "@/lib/auth/engineer-or-admin";
 import { readTenantCalcPolicy } from "@/lib/estimates/calc-policy-server";
 import { createEstimate } from "@/lib/estimates/version-creation-server";
 import { answerRefusal, type ActionRefusal } from "@/lib/http/action-refusal";
-import { badRequest, conflict, unauthorized } from "@/lib/http/api-error";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { badRequest, conflict } from "@/lib/http/api-error";
 import { toNonEmptyString } from "@/lib/value-guards";
 
 const affaireProjectMetadataSchema = z.object({
@@ -114,30 +113,13 @@ async function createProjectWithBlankEstimate({
 }
 
 async function getQuickCreateContext() {
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw unauthorized();
-  }
-
-  const membership = await getCurrentMembershipOrThrow(supabase, user.id);
-  ensureEngineerOrAdmin(membership.role);
-  const isTenantAdmin = membership.role === "admin";
-
-  return {
-    supabase,
-    membership,
-    userId: user.id,
-    isTenantAdmin,
-  };
+  const context = await readImportFlowContext();
+  ensureEngineerOrAdmin(context.membership.role);
+  return context;
 }
 
 async function createAndOptionallyLinkEmptyAffaire(input: {
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>;
+  supabase: Supabase;
   membership: Awaited<ReturnType<typeof getQuickCreateContext>>["membership"];
   userId: string;
   isTenantAdmin: boolean;

@@ -76,7 +76,7 @@ export function ItemRedistributionPanel({ jobId, viewerKey, versionId, disabled 
         return;
       }
       const lock = await ensureTakeoffApplyDraftLock(option.version_id);
-      release = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
+      release = lock.shouldRelease;
       if (!lock.acquired) throw new Error(lock.errorMessage ?? "Le brouillon ne vous est plus réservé.");
       if (!active.current) return;
       const key = [viewerKey, option.version_id, option.item_id, preview.digest].join("/");

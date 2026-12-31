@@ -20,6 +20,7 @@ import {
   parseStoredCoefficient,
 } from "@/lib/numeric-input/parsers";
 import { dedupeHeaders } from "@/lib/imports/tabular-normalization";
+import { parseClipboardMatrix } from "@/lib/text/clipboard-matrix";
 import { stripAccents } from "@/lib/text/fold";
 
 export const CLIPBOARD_TARGET_FIELDS = [
@@ -308,27 +309,6 @@ const NUMERIC_FIELDS = new Set<ClipboardNumericField>([
   "hourly_rate",
 ]);
 
-// A quoted cell opens at the start of a field and closes right before a tab, a line break or the end, as in the
-// grid (`parseClipboardMatrix`). Any other quote is an ordinary character: an inch mark (1/2"), or one that never closes.
-const TSV_CELL = /(?:"([^"]*(?:""[^"]*)*)"|([^\t\n]*))(\t|\n|$)/g;
-
-/**
- * Records of a pasted sheet. Excel quotes a cell holding a line break (« Prix⏎Unitaire », « Prix⏎Total » in the
- * OPTIMA header): a line break inside a quoted cell stays in that cell (2.8 review).
- */
-function readTsvRecords(input: string): string[][] {
-  const records: string[][] = [];
-  let record: string[] = [];
-  for (const { 1: quoted, 2: plain, 3: end } of input.matchAll(TSV_CELL)) {
-    record.push((quoted?.replaceAll("\"\"", "\"") ?? plain).trim());
-    if (end === "\t") continue;
-    records.push(record);
-    record = [];
-    if (end === "") break;
-  }
-  return records;
-}
-
 function normalizeRowLength(row: string[], columnCount: number): string[] {
   return Array.from({ length: columnCount }, (_, index) => (row[index] ?? "").trim());
 }
@@ -547,7 +527,7 @@ export function parseTsvMatrix(input: string): ClipboardTsvMatrix {
   // Blank lines around the sheet are not records.
   const sheet = normalizedInput.replace(/^\s*\n/, "");
   const blankTail = sheet.indexOf("\n", sheet.trimEnd().length);
-  const matrix = readTsvRecords(blankTail === -1 ? sheet : sheet.slice(0, blankTail));
+  const matrix = parseClipboardMatrix(blankTail === -1 ? sheet : sheet.slice(0, blankTail));
   const columnCount = matrix.reduce((max, row) => Math.max(max, row.length), 0);
 
   if (columnCount === 0) {

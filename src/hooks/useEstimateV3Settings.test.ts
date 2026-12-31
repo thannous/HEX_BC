@@ -1,20 +1,28 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { useEstimateV3Settings, type UseEstimateV3SettingsInput } from "@/hooks/useEstimateV3Settings";
+import { useEstimateV3Settings } from "@/hooks/useEstimateV3Settings";
 import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import { createEstimateEditorResponseFixture } from "@/test/fixtures/estimate-editor-response";
 
 afterEach(cleanup);
 
-function input() {
+function connected() {
   const data = createEstimateEditorResponseFixture();
-  return { version: data.version, items: data.items, laborRoles: [], laborSplitEnabled: false } satisfies UseEstimateV3SettingsInput;
+  const initial = { version: data.version, items: data.items, laborRoles: [], laborSplitEnabled: false };
+  const document = new EstimateEditorDocument({
+    actorId: "actor-1", tenantId: initial.version.tenant_id, versionId: initial.version.id,
+  });
+  document.setConfirmedVersion(initial.version);
+  const view = renderHook(() => useEstimateV3Settings({
+    ...initial, document, version: document.getSnapshot().version,
+  }));
+  return { ...view, document, initial };
 }
 
 describe("v3 settings editing", () => {
   it("keeps invalid text visible and blocks payloads without turning the last valid coefficient into zero", () => {
-    const { result } = renderHook(() => useEstimateV3Settings(input()));
+    const { result } = connected();
     act(() => result.current!.setText("sale_coefficient_fo", ""));
     expect(result.current!.texts.sale_coefficient_fo).toBe("");
     expect(result.current!.draft!.sale_coefficient_fo).toBe(1.3);
@@ -28,18 +36,6 @@ describe("v3 settings editing", () => {
 });
 
 describe("v3 settings owned by the editor document", () => {
-  function connected() {
-    const initial = input();
-    const document = new EstimateEditorDocument({
-      actorId: "actor-1", tenantId: initial.version.tenant_id, versionId: initial.version.id,
-    });
-    document.setConfirmedVersion(initial.version);
-    const view = renderHook(() => useEstimateV3Settings({
-      ...initial, document, version: document.getSnapshot().version,
-    }));
-    return { ...view, document, initial };
-  }
-
   it("uses the document draft directly and reacts to external confirmation without maintaining a local copy", () => {
     const { result, document, initial } = connected();
     act(() => result.current!.updateDraft({ title: "Titre local" }));

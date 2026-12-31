@@ -76,8 +76,10 @@ type Today = { laborRoles: typeof AT_45; laborSplitEnabled: boolean };
 /** The amounts the grid, the footer and the summary bar read, for the rates and the labour split of today. */
 function openEditor(data: EstimateEditorData, initialProps: Today = { laborRoles: AT_45, laborSplitEnabled: false }) {
   const marginTiers = [{ id: "tier", threshold_cents: 0, multiplier: 1.5 }] as never;
+  const document = new EstimateEditorDocument({ actorId: "actor-1", tenantId: data.version.tenant_id, versionId: data.version.id });
+  document.setConfirmedVersion(data.version);
   return renderHook(({ laborRoles, laborSplitEnabled }: Today) => {
-    const settings = useEstimateV3Settings({ version: data.version, items: data.items, laborRoles, laborSplitEnabled, marginTiers })!;
+    const settings = useEstimateV3Settings({ document, version: data.version, items: data.items, laborRoles, laborSplitEnabled, marginTiers })!;
     const breakdown = settings.preview?.breakdown ?? null;
     const { editorDisplayItems, v3Lines, totals } = useEstimateEditorCalculation({
       items: data.items as EditorEstimateItem[], settings: null, savedSettings: null, version: data.version, calcEngineVersion: 1,

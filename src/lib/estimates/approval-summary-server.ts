@@ -4,6 +4,7 @@ import { roleAllows } from "@/lib/auth/role-policy-server";
 import type { EstimateReviewDecision, EstimateVersionApprovalStatus, EstimateReviewCorrectionItemRow, EstimateRiskAlertTargetRow, Supabase, AuthenticatedContext, EmbeddedApprovalProjectAccess, VersionAccessRow, EstimateReviewCycleWithProfilesRow, RulesEngineVersion, RulesEngineProject, RulesEngineItemAccess, EstimateRuleViolation, EvaluateRulesResult, EstimateApprovalCorrectionEvent, EstimateApprovalCorrectionItem, EstimateApprovalReviewComment, EstimateApprovalSubmissionSignal, EstimateApprovalSummaryCore, EstimateApprovalSummary, ApprovalAuditTrigger, EstimateRulesWithApprovals } from "@/lib/estimates/approval-types";
 import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { buildAffaireRegisterHubHref } from "@/lib/affaires/register";
+import { fetchAffaireRegisterGateSummary } from "@/lib/affaires/register-gate-server";
 import { createOptionalServiceRoleClient } from "@/lib/supabase/service-role";
 import { startConcurrentRead } from "@/lib/supabase/concurrent-read";
 import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
@@ -23,7 +24,7 @@ import {
 } from "@/lib/estimates/server-context";
 import { isApprovalWorkflowSignal, resolveApprovalSummaryLabel } from "@/lib/estimates/rule-evaluation";
 import { evaluateRules, loadEstimateRulesWithApprovals } from "@/lib/estimates/rule-evaluation-server";
-import { buildSubmissionReadinessFromRulesEvaluation, loadSubmissionReadinessRegisterContext, applySubmissionReadinessRegisterContext } from "@/lib/estimates/approval-submission-readiness-server";
+import { buildSubmissionReadinessFromRulesEvaluation, applySubmissionReadinessRegisterContext } from "@/lib/estimates/approval-submission-readiness-server";
 import { listEstimateReviewCycles, loadApprovalCommentTargetContext, listAvailableEstimateApprovalReviewers, listEstimateReviewComments, listEstimateReviewCorrectionItems, listEstimateReviewCorrectionEvents, normalizeReviewComment, normalizeReviewCorrectionEvent, normalizeReviewCorrectionItem, listPendingApprovalsForVersion, normalizeReviewCycle, listRuleIdsForReviewCycle, normalizeAssignedReviewer, resolveApprovalStatusFromReviewDecision, buildEstimateReviewCommentTargets } from "@/lib/estimates/approval-review-server";
 import { buildChangesSinceLastCycle } from "@/lib/estimates/approval-cycle-changes-server";
 import { readApprovalVersionAccess, recordVersionWrite } from "@/lib/estimates/request-version-access";
@@ -734,7 +735,7 @@ export async function syncEstimateApprovalSummary(input: {
     versionId: input.version.id,
     projectId: input.project.id,
   });
-  const registerContextPromise = startConcurrentRead(loadSubmissionReadinessRegisterContext({
+  const registerSummaryPromise = startConcurrentRead(fetchAffaireRegisterGateSummary({
     supabase: input.context.supabase,
     projectId: input.project.id,
     versionId: input.version.id,
@@ -771,7 +772,7 @@ export async function syncEstimateApprovalSummary(input: {
     projectId: input.project.id,
     versionId: input.version.id,
     submissionReadiness: rulesSubmissionReadiness,
-    ...(await registerContextPromise),
+    registerSummary: await registerSummaryPromise,
   });
 
   const previousStatus = input.version.approval_status ?? "not_required";

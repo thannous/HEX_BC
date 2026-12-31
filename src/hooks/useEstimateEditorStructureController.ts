@@ -21,12 +21,10 @@ import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import { batchEstimateOperations } from "@/lib/estimates/batch-operations-client";
 import { deleteEstimateItem } from "@/lib/estimates/items-client";
 import { duplicateEstimateSection } from "@/lib/estimates/section-copy-client";
-import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import { insertAssemblyIntoVersion } from "@/lib/estimates/assemblies-client";
 import type { KitPriceChoice } from "@/lib/estimates/kit-price-sources";
 import { insertTemplateIntoVersion } from "@/lib/estimates/templates-client";
-import { usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
-import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
+import { requireEstimateEngineVersion, usesPerUnitLabor } from "@/lib/estimates/engine/capabilities";
 import { ouvrageQuantity, resizeOuvrage } from "@/lib/estimates/ouvrage-quantity";
 import type {
   EditorEstimateItem,
@@ -35,11 +33,9 @@ import type {
 } from "@/lib/estimates/editor-items";
 import { resolveActionError } from "@/lib/estimates/editor-presentation";
 import { waitForEstimateEditorMutations } from "@/lib/estimates/editor-mutations";
-import { refreshVersionTokenAfterAssemblyInsert } from "@/lib/estimates/editor-version-refresh";
 import type { EstimateV3ItemConversionTarget } from "@/lib/estimates/v3-editor";
 import type { convertEstimateV3Items, undoEstimateV3Insertion } from "@/lib/estimates/v3-editor-writer";
 import {
-  applyOptimisticTemplateInsertion,
   insertionUndoRefusal,
   orderedChildIds,
   placeInOrder,
@@ -56,7 +52,7 @@ function isPersistedAssemblyInsertion(error: unknown, versionId: string) {
 }
 
 type EstimateEditorStructureControllerInput = {
-  document?: EstimateEditorDocument;
+  document: EstimateEditorDocument;
   routeVersionId: string;
   isMutationBlocked: boolean;
   /** History may execute while controls are busy, but never while access/status/lock blocks writes. */
@@ -118,13 +114,12 @@ export function useEstimateEditorStructureController({
     document, getItemsSnapshot, setItems,
     applyVersionToken: applyItemsVersionToken,
   });
-  const documentGeneration = document?.getSnapshot().generation;
+  const documentGeneration = document.getSnapshot().generation;
   const documentGenerationRef = useRef(documentGeneration);
   const routeVersionIdRef = useRef(routeVersionId);
   const routeGenerationRef = useRef(0);
   const nextMutationIdRef = useRef(0);
   const activeMutationIdRef = useRef<number | null>(null);
-  const refreshGenerationRef = useRef(0);
   const assemblyInsertionsToReviewRef = useRef(new Set<string>());
   const mutationGuardRef = useRef({
     isBlocked: isMutationBlocked,
@@ -146,14 +141,13 @@ export function useEstimateEditorStructureController({
     routeVersionIdRef.current = routeVersionId;
     routeGenerationRef.current += 1;
     activeMutationIdRef.current = null;
-    refreshGenerationRef.current += 1;
   }, [documentGeneration, routeVersionId]);
 
   type StructureMutationScope = {
     id: number;
     routeGeneration: number;
     version: EstimateVersionRow;
-    documentScope?: EstimateEditorDocumentScopeToken;
+    documentScope: EstimateEditorDocumentScopeToken;
   };
 
   const isCurrentMutation = useCallback(
@@ -161,7 +155,7 @@ export function useEstimateEditorStructureController({
       activeMutationIdRef.current === scope.id &&
       routeGenerationRef.current === scope.routeGeneration &&
       routeVersionIdRef.current === scope.version.id &&
-      (!document || Boolean(scope.documentScope && document.isCurrent(scope.documentScope))) &&
+      document.isCurrent(scope.documentScope) &&
       getVersionSnapshot()?.id === scope.version.id,
     [document, getVersionSnapshot]
   );
@@ -175,7 +169,7 @@ export function useEstimateEditorStructureController({
   const beginMutation = useCallback(
     async (actionLabel: string, history = false): Promise<StructureMutationScope | null> => {
       if (!isItemsDocumentCurrent()) return null;
-      const documentScope = document?.captureScope();
+      const documentScope = document.captureScope();
       const initialGuard = mutationGuardRef.current;
       if (history ? initialGuard.isHistoryBlocked : initialGuard.isBlocked) {
         reportError(initialGuard.message);
@@ -238,17 +232,8 @@ export function useEstimateEditorStructureController({
     ]
   );
 
-  // Insert endpoints return rows without a causal version token. Connected
-  // documents accept only the complete versioned reread, never this preview.
-  const applyInsertionPreview = useCallback((
-    snapshot: EditorEstimateItem[], insertedItems: EstimateItem[], scope: StructureMutationScope
-  ) => {
-    if (!isCurrentMutation(scope) || document) return;
-    setItems(applyOptimisticTemplateInsertion(snapshot, insertedItems));
-  }, [document, isCurrentMutation, setItems]);
-
+  // Insert endpoints return rows without a causal version token: only the complete versioned reread confirms them.
   const hasConfirmedInsertion = useCallback((insertedItems: readonly EstimateItem[]) => {
-    if (!document) return true;
     const confirmedIds = new Set(document.getSnapshot().confirmedItems.map((item) => item.id));
     return resolveTopLevelItemIds([...insertedItems]).every((id) => confirmedIds.has(id));
   }, [document]);
@@ -282,44 +267,6 @@ export function useEstimateEditorStructureController({
     [isCurrentMutation]
   );
 
-  const refreshVersionToken = useCallback(
-    async (
-      versionId: string,
-      isCurrentScope: () => boolean,
-      failureContext: string
-    ) => {
-      if (document) return;
-      const refreshGeneration = refreshGenerationRef.current + 1;
-      refreshGenerationRef.current = refreshGeneration;
-      await refreshVersionTokenAfterAssemblyInsert(versionId, {
-        fetchEstimateEditorData,
-        onVersionToken: (updatedAt) => {
-          if (
-            refreshGenerationRef.current !== refreshGeneration ||
-            !isCurrentScope()
-          ) {
-            return;
-          }
-          const currentToken = getVersionSnapshot()?.updated_at ?? null;
-          const currentTimestamp = currentToken ? Date.parse(currentToken) : NaN;
-          const nextTimestamp = Date.parse(updatedAt);
-          if (
-            Number.isFinite(currentTimestamp) &&
-            Number.isFinite(nextTimestamp) &&
-            nextTimestamp < currentTimestamp
-          ) {
-            return;
-          }
-          applyVersionToken(updatedAt);
-        },
-        onError: (error) => {
-          console.error(failureContext, error);
-        },
-      });
-    },
-    [applyVersionToken, document, getVersionSnapshot]
-  );
-
   const undoInsertion = useCallback(
     async (
       actionLabel: string,
@@ -338,7 +285,7 @@ export function useEstimateEditorStructureController({
         // Deleting a root takes everything under it. Both views of the rows count: a move just answered may still be in
         // the displayed rows only, a refused one in the confirmed rows only. The write then requires this very version.
         const refusal = insertionUndoRefusal(
-          [snapshot, document?.getSnapshot().confirmedItems ?? []], idsToRemove, new Set(rootIds), parentId ? currentId(parentId) : null);
+          [snapshot, document.getSnapshot().confirmedItems], idsToRemove, new Set(rootIds), parentId ? currentId(parentId) : null);
         if (refusal) {
           (context?.reportError ?? reportError)(refusal);
           return "obsolete";
@@ -378,7 +325,7 @@ export function useEstimateEditorStructureController({
             if (!isCurrentHistoryMutation(historyScope, context)) return false;
             const receipt = await deleteEstimateItem(historyScope.version.id, rootId);
             if (!isCurrentHistoryMutation(historyScope, context)) return false;
-            if (document && !document.confirmDeletedItems(receipt.deletedIds, historyScope.documentScope, receipt.versionToken)) {
+            if (!document.confirmDeletedItems(receipt.deletedIds, historyScope.documentScope, receipt.versionToken)) {
               rollbackItems(operation);
               return false;
             }
@@ -428,7 +375,6 @@ export function useEstimateEditorStructureController({
       const place = takeHistoryPlace();
 
       try {
-        const snapshot = getItemsSnapshot();
         let insertedItems: EstimateItem[];
         let insertionConfirmed = false;
         try {
@@ -442,7 +388,6 @@ export function useEstimateEditorStructureController({
           }
           insertionConfirmed = true;
 
-          applyInsertionPreview(snapshot, insertedItems, mutationScope);
           // Global discounts/tiers may have changed allocations of old rows.
           await reloadItems();
           if (!isCurrentMutation(mutationScope)) return false;
@@ -470,13 +415,6 @@ export function useEstimateEditorStructureController({
           return false;
         }
 
-        await refreshVersionToken(
-          targetVersionId,
-          () => isCurrentMutation(mutationScope),
-          "Impossible de rafraichir le jeton de version après insertion d'ouvrage."
-        );
-        if (!isCurrentMutation(mutationScope) || !hasConfirmedInsertion(insertedItems)) return false;
-
         const insertion = { rows: insertedItems };
         pushHistoryCommand({
           label: "insert-assembly",
@@ -495,7 +433,6 @@ export function useEstimateEditorStructureController({
                 (context?.reportError ?? reportError)(message);
                 throw new Error(message);
               }
-              const redoSnapshot = getItemsSnapshot();
               const recreated = await insertAssemblyIntoVersion(assemblyId, {
                 versionId: historyScope.version.id,
                 afterItemId,
@@ -509,16 +446,9 @@ export function useEstimateEditorStructureController({
               }
               insertionConfirmed = true;
               insertion.rows = recreated;
-              applyInsertionPreview(redoSnapshot, recreated, historyScope);
               await reloadItems();
               if (!isCurrentHistoryMutation(historyScope, context) || !hasConfirmedInsertion(recreated)) return false;
               setTotalsOutOfSync(false);
-              await refreshVersionToken(
-                historyScope.version.id,
-                () => isCurrentHistoryMutation(historyScope, context),
-                "Impossible de rafraichir le jeton de version après reinsertion d'ouvrage."
-              );
-              if (!hasConfirmedInsertion(recreated)) return false;
             } catch (error) {
               const persistedInsertion = isPersistedAssemblyInsertion(error, historyScope.version.id);
               if (persistedInsertion || insertionConfirmed) {
@@ -542,19 +472,16 @@ export function useEstimateEditorStructureController({
       }
     },
     [
-      applyInsertionPreview,
       hasConfirmedInsertion,
       undoInsertion,
       beginHistoryMutation,
       beginMutation,
       finishMutation,
-      getItemsSnapshot,
       handleVersionConflict,
       isCurrentHistoryMutation,
       isCurrentMutation,
       pushHistoryCommand,
       highlightItems,
-      refreshVersionToken,
       reloadItems,
       reportError,
       resolveErrorMessage,
@@ -576,7 +503,6 @@ export function useEstimateEditorStructureController({
       const place = takeHistoryPlace();
 
       try {
-        const snapshot = getItemsSnapshot();
         let insertedItems: EstimateItem[];
         let insertionConfirmed = false;
         try {
@@ -588,8 +514,7 @@ export function useEstimateEditorStructureController({
             return;
           }
           insertionConfirmed = true;
-          applyInsertionPreview(snapshot, insertedItems, mutationScope);
-          if (document) await reloadItems();
+          await reloadItems();
           if (!isCurrentMutation(mutationScope)) return;
           if (!hasConfirmedInsertion(insertedItems)) return;
           setTotalsOutOfSync(false);
@@ -607,13 +532,6 @@ export function useEstimateEditorStructureController({
           return;
         }
 
-        await refreshVersionToken(
-          targetVersionId,
-          () => isCurrentMutation(mutationScope),
-          "Impossible de rafraichir le jeton de version après insertion de template."
-        );
-        if (!isCurrentMutation(mutationScope) || !hasConfirmedInsertion(insertedItems)) return;
-
         const insertion = { rows: insertedItems };
         pushHistoryCommand({
           label: "insert-template",
@@ -629,7 +547,6 @@ export function useEstimateEditorStructureController({
               if (assemblyInsertionsToReviewRef.current.has(reviewKey)) {
                 throw new Error("Ce modèle est déjà enregistré. Rechargez le devis pour vérifier son affichage sans le réinsérer.");
               }
-              const redoSnapshot = getItemsSnapshot();
               const recreated = await insertTemplateIntoVersion(templateId, {
                 versionId: historyScope.version.id,
                 afterItemId,
@@ -641,22 +558,13 @@ export function useEstimateEditorStructureController({
                 return;
               }
               insertion.rows = recreated;
-              applyInsertionPreview(redoSnapshot, recreated, historyScope);
-              if (document) {
-                try { await reloadItems(); }
-                catch {
-                  assemblyInsertionsToReviewRef.current.add(reviewKey);
-                  throw new Error("Le modèle est enregistré. Rechargez le devis pour vérifier son affichage sans le réinsérer.");
-                }
+              try { await reloadItems(); }
+              catch {
+                assemblyInsertionsToReviewRef.current.add(reviewKey);
+                throw new Error("Le modèle est enregistré. Rechargez le devis pour vérifier son affichage sans le réinsérer.");
               }
               if (!isCurrentHistoryMutation(historyScope, context) || !hasConfirmedInsertion(recreated)) return false;
               setTotalsOutOfSync(false);
-              await refreshVersionToken(
-                historyScope.version.id,
-                () => isCurrentHistoryMutation(historyScope, context),
-                "Impossible de rafraichir le jeton de version après reinsertion de template."
-              );
-              if (!hasConfirmedInsertion(recreated)) return false;
             } finally {
               finishMutation(historyScope);
             }
@@ -667,19 +575,15 @@ export function useEstimateEditorStructureController({
       }
     },
     [
-      applyInsertionPreview,
       hasConfirmedInsertion,
-      document,
       undoInsertion,
       beginHistoryMutation,
       beginMutation,
       finishMutation,
-      getItemsSnapshot,
       handleVersionConflict,
       isCurrentHistoryMutation,
       isCurrentMutation,
       pushHistoryCommand,
-      refreshVersionToken,
       reloadItems,
       isItemsDocumentCurrent,
       reportError,
@@ -692,27 +596,14 @@ export function useEstimateEditorStructureController({
     async (sectionId: string) => {
       const mutationScope = await beginMutation("dupliquer la section");
       if (!mutationScope) return;
-      const targetVersionId = mutationScope.version.id;
 
       try {
         try {
-          const result = await duplicateEstimateSection(
-            targetVersionId,
-            sectionId
-          );
+          await duplicateEstimateSection(mutationScope.version.id, sectionId);
           if (!isCurrentMutation(mutationScope)) return;
           await reloadItems();
           if (!isCurrentMutation(mutationScope)) return;
           setTotalsOutOfSync(false);
-          if (!document && result.versionToken?.updated_at) {
-            applyVersionToken(result.versionToken.updated_at);
-            return;
-          }
-          await refreshVersionToken(
-            targetVersionId,
-            () => isCurrentMutation(mutationScope),
-            "Impossible de rafraichir le jeton de version après duplication de section."
-          );
         } catch (error) {
           if (!isCurrentMutation(mutationScope)) return;
           if (!handleVersionConflict(error, { persistDraft: true })) {
@@ -724,13 +615,10 @@ export function useEstimateEditorStructureController({
       }
     },
     [
-      applyVersionToken,
-      document,
       beginMutation,
       finishMutation,
       handleVersionConflict,
       isCurrentMutation,
-      refreshVersionToken,
       reloadItems,
       reportError,
       resolveErrorMessage,
@@ -749,7 +637,6 @@ export function useEstimateEditorStructureController({
       if (!mutationScope) return false;
       const targetVersionId = mutationScope.version.id;
       const convertedIds = new Set(itemIds);
-      let removedItems: EditorEstimateItem[] = [];
       let itemsOperation: ReturnType<typeof beginItemsOperation> | null = null;
       let committed = false;
 
@@ -759,7 +646,6 @@ export function useEstimateEditorStructureController({
           await waitForEstimateEditorMutations(targetVersionId);
           if (!isCurrentMutation(mutationScope)) return false;
           const snapshot = getItemsSnapshot();
-          removedItems = snapshot.filter((item) => convertedIds.has(item.id));
           // Les éléments quittent la grille pendant le lot : aucune saisie ne vise plus leur ancien identifiant.
           itemsOperation = beginItemsOperation((previous) => previous.filter((item) => !convertedIds.has(item.id)));
           if (!isItemsOperationCurrent(itemsOperation)) return false;
@@ -788,13 +674,7 @@ export function useEstimateEditorStructureController({
             );
             return true;
           }
-          if (document && itemsOperation) rollbackItems(itemsOperation);
-          else {
-            setItems((previous) => [
-              ...previous.filter((item) => !convertedIds.has(item.id)),
-              ...removedItems,
-            ]);
-          }
+          if (itemsOperation) rollbackItems(itemsOperation);
           if (!handleVersionConflict(error, { persistDraft: true })) {
             reportError(resolveActionError(error, "Impossible de convertir l'élément.", resolveErrorMessage));
           }
@@ -807,7 +687,6 @@ export function useEstimateEditorStructureController({
     [
       acceptItemsReceipt,
       beginItemsOperation,
-      document,
       isItemsOperationCurrent,
       rollbackItems,
       beginMutation,
@@ -821,7 +700,6 @@ export function useEstimateEditorStructureController({
       reloadItems,
       reportError,
       resolveErrorMessage,
-      setItems,
       setTotalsOutOfSync,
     ]
   );
@@ -838,7 +716,7 @@ export function useEstimateEditorStructureController({
         { op: "update", id: itemId, data: { assembly_quantity: value } },
       ], { onPrepared: onResizeConfirmed ? refreshed => {
         if (routeGenerationRef.current !== activeScope.routeGeneration || routeVersionIdRef.current !== activeScope.version.id ||
-          (document && (!activeScope.documentScope || !document.isCurrent(activeScope.documentScope)))) throw new Error("L'éditeur a changé. Relecture annulée.");
+          !document.isCurrent(activeScope.documentScope)) throw new Error("L'éditeur a changé. Relecture annulée.");
         onResizeConfirmed(refreshed);
       } : undefined });
       if (!result.committed) throw new Error("La quantité de l'ouvrage n'a pas pu être enregistrée.");

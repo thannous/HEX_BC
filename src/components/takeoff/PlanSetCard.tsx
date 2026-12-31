@@ -22,7 +22,6 @@ import { userErrorMessage } from "@/lib/http/user-error-message";
 import { accepted } from "@/lib/http/action-refusal";
 import {
   deletePlanFile as apiDeletePlanFile,
-  deletePlanSet as apiDeletePlanSet,
   fetchPlanFiles,
   isTakeoffApiError,
 } from "@/lib/takeoff/client";
@@ -32,7 +31,7 @@ import { isRecord } from "@/lib/value-guards";
 type PlanSetRowsProps = {
   planSet: PlanSetListItem;
   launchHref: string;
-  deletePlanSetHandler?: (setId: string) => Promise<unknown>;
+  deletePlanSetHandler: (setId: string) => Promise<unknown>;
   onDeleted: (unsynchronizedProjectId?: string) => void;
   onFilesChanged: (unsynchronizedProjectId?: string) => void;
   onUpdated: () => void;
@@ -134,8 +133,7 @@ export function PlanSetRows({
 
     setDeletingSet(true);
     try {
-      const deleteSet = deletePlanSetHandler ?? apiDeletePlanSet;
-      const result = accepted(await deleteSet(planSet.id));
+      const result = accepted(await deletePlanSetHandler(planSet.id));
       setAnnouncement(`Jeu « ${planSet.name} » supprimé.`);
       if (isRecord(result) && result.dossier_synchronized === false && planSet.project_id) onDeleted(planSet.project_id);
       else onDeleted();

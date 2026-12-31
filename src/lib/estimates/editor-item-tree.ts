@@ -117,34 +117,6 @@ export function insertionUndoRefusal(
   return rootIds.size === 0 ? "Insertion non annulée : ses lignes ne sont plus dans le devis." : null;
 }
 
-export function applyOptimisticTemplateInsertion(
-  snapshot: EstimateItem[],
-  insertedItems: EstimateItem[]
-) {
-  if (insertedItems.length === 0) {
-    return snapshot;
-  }
-
-  const insertedRootCount = resolveTopLevelItemIds(insertedItems).length;
-  const insertedIds = new Set(insertedItems.map((item) => item.id));
-  const insertedSection =
-    insertedItems.find((item) => item.item_type === "section") ?? insertedItems[0];
-  const targetParentId = insertedSection.parent_id ?? null;
-  const targetPosition = insertedSection.position;
-
-  const shiftedExistingItems = snapshot.map((item) => {
-    if (insertedIds.has(item.id)) return item;
-    if ((item.parent_id ?? null) !== targetParentId) return item;
-    if (item.position < targetPosition) return item;
-    return {
-      ...item,
-      position: item.position + insertedRootCount,
-    };
-  });
-
-  return [...shiftedExistingItems, ...insertedItems];
-}
-
 export function orderedChildIds(items: readonly EstimateItem[], parentId: string | null) {
   return items
     .filter((item) => item.parent_id === parentId)

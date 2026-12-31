@@ -28,8 +28,8 @@ import {
   fetchMappedRowsForImport,
   fetchProjectOwnerLaborRoles,
   fetchVersionComputationContext,
-  getCurrentMembershipOrThrow,
   getImportOrThrow,
+  readImportFlowContext,
   toRpcImportItems,
 } from "@/lib/affaires/import-flow-server";
 import {
@@ -38,7 +38,7 @@ import {
 } from "@/lib/affaires/import-engine-server";
 import { persistCanonicalEstimate } from "@/lib/estimates/canonical-creation";
 import { answerRefusal, type ActionRefusal } from "@/lib/http/action-refusal";
-import { ApiError, badRequest, conflict, unauthorized } from "@/lib/http/api-error";
+import { ApiError, badRequest, conflict } from "@/lib/http/api-error";
 import { IMPORT_CONTROL_TOLERANCE_CENTS } from "@/lib/imports/optima-profile";
 import { readDpgfImportReviewState } from "@/lib/imports/rows-digest-server";
 import {
@@ -47,7 +47,6 @@ import {
   loadMappedImportRowsForPreview,
 } from "@/lib/mappings/server";
 import { mappingRecordSchema } from "@/lib/mappings/schemas";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { ImportStructureDecision } from "@/lib/imports/structure";
 import type { Json } from "@/types/database";
@@ -243,23 +242,13 @@ export async function getUnifiedImportFlowTakeoffCarryOverPreview(
     throw new Error("Payload de preview carry-over invalide.");
   }
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw new Error("Authentification requise.");
-  }
-
-  const membership = await getCurrentMembershipOrThrow(supabase, user.id);
+  const { supabase, userId, membership } = await readImportFlowContext();
 
   await assertProjectAccessOrThrow({
     supabase,
     projectId: parsed.data.projectId,
     tenantId: membership.tenant_id,
-    userId: user.id,
+    userId,
     tenantRole: membership.role,
     mode: "write",
   });
@@ -354,18 +343,7 @@ async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<Conf
     throw new Error("Payload de confirmation invalide.");
   }
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw unauthorized();
-  }
-
-  const membership = await getCurrentMembershipOrThrow(supabase, user.id);
-  const isTenantAdmin = membership.role === "admin";
+  const { supabase, userId, membership, isTenantAdmin } = await readImportFlowContext();
   const requestedProjectId = parsed.data.projectId ?? null;
 
   if (parsed.data.createEstimate && !requestedProjectId) {
@@ -376,7 +354,7 @@ async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<Conf
     supabase,
     importId: parsed.data.importId,
     tenantId: membership.tenant_id,
-    userId: user.id,
+    userId,
     isTenantAdmin,
   });
 
@@ -393,7 +371,7 @@ async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<Conf
       supabase,
       projectId: requestedProjectId,
       tenantId: membership.tenant_id,
-      userId: user.id,
+      userId,
       tenantRole: membership.role,
       mode: "write",
     });
@@ -404,7 +382,7 @@ async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<Conf
         importId: importRow.id,
         projectId: requestedProjectId,
         tenantId: membership.tenant_id,
-        userId: user.id,
+        userId,
         isTenantAdmin,
       });
     }
@@ -533,7 +511,7 @@ async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<Conf
     if (mappingId) {
       const refused = await recordMappingOnlyConfirmation({
         tenantId: membership.tenant_id,
-        actorUserId: user.id,
+        actorUserId: userId,
         importId: parsed.data.importId,
         mappingId,
         projectId: effectiveProjectId,
@@ -575,7 +553,7 @@ async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<Conf
     createdVersion = await persistCanonicalEstimate({
       supabase,
       tenantId: membership.tenant_id,
-      actorUserId: user.id,
+      actorUserId: userId,
       project: {
         kind: "existing",
         id: projectId,
@@ -638,7 +616,7 @@ async function confirmImport(input: ConfirmUnifiedImportFlowInput): Promise<Conf
       const carryOverResult = await linkTakeoffJobsFromSourceVersionToTargetVersion({
         supabase,
         tenantId: membership.tenant_id,
-        userId: user.id,
+        userId,
         sourceVersionId: versionContext.version_id,
         targetVersionId: createdVersion.version.id,
       });
@@ -717,23 +695,12 @@ async function previewImportLines(input: PreviewUnifiedImportFlowLinesInput): Pr
     throw new Error("Payload d’aperçu invalide.");
   }
 
-  const supabase = await createSupabaseServerClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    throw unauthorized();
-  }
-
-  const membership = await getCurrentMembershipOrThrow(supabase, user.id);
-  const isTenantAdmin = membership.role === "admin";
+  const { supabase, userId, membership, isTenantAdmin } = await readImportFlowContext();
   const importRow = await getImportOrThrow({
     supabase,
     importId: parsed.data.importId,
     tenantId: membership.tenant_id,
-    userId: user.id,
+    userId,
     isTenantAdmin,
   });
   if (importRow.project_id && importRow.project_id !== parsed.data.projectId) {
@@ -743,7 +710,7 @@ async function previewImportLines(input: PreviewUnifiedImportFlowLinesInput): Pr
     supabase,
     projectId: parsed.data.projectId,
     tenantId: membership.tenant_id,
-    userId: user.id,
+    userId,
     tenantRole: membership.role,
     mode: "write",
   });

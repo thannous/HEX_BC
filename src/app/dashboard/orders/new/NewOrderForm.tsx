@@ -5,10 +5,7 @@ import useSWR from "swr";
 import { canWriteEstimateWorkflows } from "@/lib/estimates/write-role";
 import { PlusIcon } from "lucide-react";
 
-import {
-  PurchaseOrderDocument,
-  type OrderItemData,
-} from "@/components/PurchaseOrderDocument";
+import { PurchaseOrderDocument } from "@/components/PurchaseOrderDocument";
 import {
   DeliverySiteCreateModal,
   type DeliverySiteCreateResult,
@@ -18,13 +15,11 @@ import { PageHeader } from "@/components/layout/page-header";
 import { SupplierCreateModal, type SupplierCreateResult } from "@/components/SupplierCreateModal";
 import { Alert } from "@/components/ui/alert";
 import { useUserContext } from "@/lib/auth/user-context";
-import { formatDecimalInput } from "@/lib/numeric-input/parsers";
-import { PURCHASE_ORDER_DEFAULT_TAX_RATE_BP } from "@/lib/purchase-orders/line-kinds";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 import type { CompanyBank } from "@/lib/purchase-orders/templates";
 import { useOrderTemplate } from "../templates/TemplatePicker";
-import { computeDraftOrder, isBlankDraftItem, newDraftItem, type DraftItem } from "../_components/draft-lines";
+import { isBlankDraftItem } from "../_components/draft-lines";
 import { OrderDocumentViewport } from "../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../_components/OrderFormActions";
 import { readOrderProjects } from "../_components/order-pickers";
@@ -33,6 +28,7 @@ import { useOrderSubmission } from "../_components/use-order-submission";
 import { OrderDeliveryFields, siteDelivery } from "../_components/OrderDeliveryFields";
 import { emptyDelivery } from "@/lib/purchase-orders/delivery";
 import { useDeliveryDateState } from "../_components/use-delivery-date-state";
+import { useDraftLines } from "../_components/use-draft-lines";
 
 export default function NewOrderForm({ library }: { library: CompanyBank | null }) {
   const { tenantId } = useUserContext();
@@ -50,8 +46,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
   const [delivery, setDelivery] = useState(emptyDelivery);
   const deliveryDate = useDeliveryDateState();
   const [notes, setNotes] = useState<string>("");
-  const [items, setItems] = useState<DraftItem[]>(() => [newDraftItem()]);
-  const [newLineTaxRateBp, setNewLineTaxRateBp] = useState(PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
+  const { items, computed, orderTotals, totalsError, documentItems, orderLines, ...lineActions } = useDraftLines();
   const { pending: creating, receipt, submitOrder, formError, setFormError } = useOrderSubmission();
   const [isSupplierModalOpen, setIsSupplierModalOpen] = useState(false);
   const [isDeliverySiteModalOpen, setIsDeliverySiteModalOpen] = useState(false);
@@ -102,59 +97,11 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
     [mutateSites]
   );
 
-  function handleItemChange(key: string, field: string, value: string | number) {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.key !== key) return item;
-        if (field === "designation") return { ...item, designation: String(value) };
-        if (field === "quantity") return { ...item, quantityInput: String(value) };
-        if (field === "unit") return { ...item, unitInput: String(value) };
-        if (field === "unitPriceEuros") return { ...item, unitPriceEuros: String(value) };
-        if (field === "taxRateInput") return { ...item, taxRateInput: String(value) };
-        return item;
-      })
-    );
-  }
-
-  function removeItem(itemKey: string) {
-    setItems((prev) => {
-      const next = prev.filter((i) => i.key !== itemKey);
-      return next.length === 0 ? [newDraftItem(newLineTaxRateBp)] : next;
-    });
-  }
-
-  function addItem() {
-    setItems((prev) => [...prev, newDraftItem(newLineTaxRateBp)]);
-  }
-
-  function applyTaxRate(taxRateBp: number) {
-    const taxRateInput = formatDecimalInput(taxRateBp / 100);
-    setNewLineTaxRateBp(taxRateBp);
-    setItems((prev) => prev.map((item) => ({ ...item, taxRateInput })));
-  }
-
-  // Keep every row, including invalid input, until the user corrects or removes it.
-  const { computed, orderTotals, totalsError } = computeDraftOrder(items);
   // The first thing missing, in the order of the form.
   const missing = !selectedSupplier ? "Sélectionnez un fournisseur."
     : !assignment || (assignment !== "overhead" && !projects.some(p => p.id === assignment)) ? "Choisissez une affaire ou les frais généraux."
     : !delivery.address.trim() || delivery.address.length > 1000 ? "Précisez le lieu de livraison ou de retrait en 1 000 caractères maximum."
     : totalsError;
-
-  const documentItems: OrderItemData[] = items.map((item, index) => ({
-    key: item.key,
-    designation: item.designation,
-    quantity: computed[index].quantity ?? 0,
-    quantityInput: item.quantityInput,
-    unit: item.unitInput || null,
-    priceUnit: item.unitInput.trim() || null,
-    unitPriceInput: item.unitPriceEuros,
-    unitPriceHtCents: computed[index].unitPriceCents ?? 0,
-    taxRateInput: item.taxRateInput,
-    taxRateBp: computed[index].taxRateBp ?? undefined,
-    lineTotalHtCents: computed[index].lineTotalHtCents,
-    validationError: isBlankDraftItem(item) && computed[index].taxRateBp !== null ? null : computed[index].error,
-  }));
 
   async function onCreateOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -165,15 +112,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
       return;
     }
 
-    const cleanedItems = items.map((item, index) => ({
-      productId: null,
-      reference: null,
-      designation: item.designation.trim(),
-      quantity: computed[index].quantity!,
-      unit: item.unitInput.trim() || null,
-      taxRateBp: computed[index].taxRateBp!,
-      unitPriceCents: computed[index].unitPriceCents!,
-    }));
+    const cleanedItems = orderLines();
 
     if (cleanedItems.length === 0) {
       setFormError("Ajoutez au moins une ligne de commande.");
@@ -235,7 +174,7 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
               supplier={selectedSupplier}
               supplierId={supplierId}
               onSupplierChange={(id) => { setSupplierId(id); setFormError(null); }}
-              supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+              supplierOptions={suppliers}
               onSupplierCreate={() => setIsSupplierModalOpen(true)}
               isSupplierCreateDisabled={creating || isLoading}
               deliverySite={null}
@@ -249,11 +188,13 @@ function CompanyOrderForm({ library }: { library: CompanyBank | null }) {
               onExpectedDeliveryDateChange={deliveryDate.onDocumentChange}
               notes={notes}
               onNotesChange={setNotes}
-              items={documentItems}
-              onItemChange={handleItemChange}
-              onItemRemove={removeItem}
-              onItemAdd={addItem}
-              onApplyTaxRate={applyTaxRate}
+              // The blank line the form opens on has nothing to check yet, except a tax rate that cannot be read.
+              items={documentItems.map((line, index) => isBlankDraftItem(items[index]) && computed[index].taxRateBp !== null
+                ? { ...line, validationError: null } : line)}
+              onItemChange={lineActions.handleItemChange}
+              onItemRemove={lineActions.removeItem}
+              onItemAdd={lineActions.addItem}
+              onApplyTaxRate={lineActions.applyTaxRate}
               totalHtCents={orderTotals.totalHtCents}
               totalTaxCents={orderTotals.totalTaxCents}
               totalTtcCents={orderTotals.totalTtcCents}

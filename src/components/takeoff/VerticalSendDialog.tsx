@@ -118,7 +118,7 @@ export function VerticalSendDialog({ projectId, disabled, readOnly }: { projectI
       // Replaying first can recover a committed result after the version was sealed or the lease was lost.
       if (!pending) {
         const lock = await ensureTakeoffApplyDraftLock(command.version_id);
-        release = lock.shouldRelease || Boolean(lock.acquireAttempted && !lock.lockedByOther);
+        release = lock.shouldRelease;
         if (!lock.acquired) { setError(lock.errorMessage ?? "Le brouillon est déjà réservé."); return; }
       }
       sessionStorage.setItem(key, JSON.stringify(command));

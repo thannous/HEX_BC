@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 
 export const DEFAULT_UNDO_REDO_MAX_STACK_SIZE = 50;
 
@@ -286,40 +286,13 @@ export function createUndoRedoStore<
 
 export function useUndoRedo<
   TCommand extends UndoRedoCommand = UndoRedoCommand,
->(options: UseUndoRedoOptions = {}): UseUndoRedoResult<TCommand> {
-  const [store] = useState(() => createUndoRedoStore<TCommand>(options));
+>(): UseUndoRedoResult<TCommand> {
+  const [store] = useState(() => createUndoRedoStore<TCommand>());
   const snapshot = useSyncExternalStore(
     store.subscribe,
     store.getSnapshot,
     store.getSnapshot
   );
 
-  const push = useCallback(
-    (command: TCommand) => {
-      store.push(command);
-    },
-    [store]
-  );
-
-  const undo = useCallback(() => {
-    return store.undo();
-  }, [store]);
-
-  const redo = useCallback(() => {
-    return store.redo();
-  }, [store]);
-
-  const clear = useCallback((upToPlace?: number) => {
-    store.clear(upToPlace);
-  }, [store]);
-
-  return {
-    push,
-    undo,
-    redo,
-    clear,
-    canUndo: snapshot.canUndo,
-    canRedo: snapshot.canRedo,
-    isExecuting: snapshot.isExecuting,
-  };
+  return { push: store.push, undo: store.undo, redo: store.redo, clear: store.clear, ...snapshot };
 }

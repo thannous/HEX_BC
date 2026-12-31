@@ -4,12 +4,10 @@ import { isEstimateApiError } from "@/lib/estimates/client-errors";
 
 export type EnsureTakeoffApplyDraftLockResult = {
   acquired: boolean;
+  /** The lease is the caller's to give back: taken here, or perhaps granted by an acquisition whose answer was lost. */
   shouldRelease: boolean;
   errorMessage: string | null;
-  /**
-   * An acquisition was sent, whatever its answer: a lost answer may still have granted the lease, which is then the
-   * caller's to release (the lease send by item tracks it). False when the lease was renewed or refused before that.
-   */
+  /** An acquisition was sent, whatever its answer. False when the lease was renewed or refused before that. */
   acquireAttempted?: boolean;
   /** The acquisition to give back (`releaseEstimateDraftLock`): not the one an editor of this page may have sent since. */
   acquisition?: number;
@@ -46,7 +44,7 @@ export async function ensureTakeoffApplyDraftLock(
       step.abandoned = true;
       resolve({
         acquired: false,
-        shouldRelease: false,
+        shouldRelease: step.acquisition !== undefined,
         errorMessage: "Le serveur n’a pas répondu à temps, rien n’a été envoyé. Vérifiez la connexion, puis réessayez.",
         acquireAttempted: step.acquisition !== undefined,
         ...(step.acquisition !== undefined && { acquisition: step.acquisition }),
@@ -134,7 +132,7 @@ async function takeDraftLock(
   } catch (acquireError) {
     return {
       acquired: false,
-      shouldRelease: false,
+      shouldRelease: true,
       errorMessage:
         isEstimateApiError(acquireError)
           ? acquireError.message

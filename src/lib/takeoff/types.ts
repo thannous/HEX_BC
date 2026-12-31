@@ -448,12 +448,6 @@ export type PlanSetMutationResponse = {
   plan_set: PlanSetListItem;
 };
 
-export type PlanSetDeleteResponse = {
-  deleted: true;
-  plan_set_id: string;
-  dossier_synchronized?: boolean;
-};
-
 export type PlanFileCreateResponse = {
   plan_file: PlanFileListItem;
   signed_upload: {

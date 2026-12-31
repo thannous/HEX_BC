@@ -438,7 +438,7 @@ function PriceSuggestionPanelContent({
         // The price goes into the draft, which only the page that holds it may write.
         const lock = await ensureTakeoffApplyDraftLock(versionId, { timeoutMs: LOCK_TIMEOUT_MS });
         acquisition = lock.acquisition;
-        releaseLock = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
+        releaseLock = lock.shouldRelease;
         if (!lock.acquired) {
           if (!isCurrent()) return;
           setState({ kind: "ready", suggestion });
