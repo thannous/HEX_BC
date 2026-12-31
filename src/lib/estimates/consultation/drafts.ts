@@ -64,16 +64,31 @@ export const workspaceInput = z.object({
   supportsArticleLinks: z.literal(true).optional(), supportsPrivateFields: z.literal(true).optional(), supportsNetPrices: z.literal(true).optional(),
 }).strict();
 export type Workspace = z.infer<typeof workspaceSchema>;
-export function hasArticleLinks(work: Workspace) {
+function hasArticleLinks(work: Workspace) {
   return work.manual.some(entry => !!entry.catalogue);
 }
-export function hasPrivateFields(work: Workspace) {
+function hasPrivateFields(work: Workspace) {
   return work.batches.some(b => b.recipients.some(r => r.internalNote || r.quoteFiles?.length));
 }
-export function hasNetPrices(work: Workspace) {
+function hasNetPrices(work: Workspace) {
   return work.batches.some(b => b.recipients.some(r => r.supplierId || r.transport ||
     r.articles.some(a => a.retained !== undefined || a.reusable !== undefined || a.pack !== undefined ||
       a.publicPrice !== undefined || a.discount !== undefined)));
+}
+// A client that predates a field strips it on save. Each flag states that the client keeps that content.
+const contentKeptBy = {
+  supportsArticleLinks: hasArticleLinks, supportsPrivateFields: hasPrivateFields, supportsNetPrices: hasNetPrices,
+};
+type SupportFlag = keyof typeof contentKeptBy;
+export type ClientSupport = Partial<Record<SupportFlag, boolean>>;
+export const supportFlags = Object.keys(contentKeptBy) as SupportFlag[];
+export const currentSupport = {
+  supportsArticleLinks: true, supportsPrivateFields: true, supportsNetPrices: true,
+} as const satisfies Record<SupportFlag, true>;
+
+/** The content of `work` that a client with this support would erase on save. */
+export function lostContent(support: ClientSupport, work: Workspace | null) {
+  return work ? supportFlags.filter(flag => !support[flag] && contentKeptBy[flag](work)) : [];
 }
 export type Batch = z.infer<typeof batchSchema>;
 export type Recipient = z.infer<typeof recipientSchema>;
@@ -84,6 +99,16 @@ export function hasSupplierReply(recipient: Recipient) {
     !!(recipient.date || recipient.reference || recipient.conditions || recipient.validUntil);
 }
 
+const offerTerms = ["reference", "date", "validUntil", "transport"] as const;
+
+/** New terms void the choices already made on this offer. On an estimate, its prices also stop being proposed to the catalogue. */
+export function withRecipientFields(r: Recipient, fields: Partial<Recipient>, onEstimate: boolean): Recipient {
+  const voided = offerTerms.some(term => term in fields && (fields[term] ?? "") !== (r[term] ?? ""));
+  return { ...r, ...fields, ...(voided ? {
+    articles: r.articles.map(a => ({ ...a, retained: false, reusable: onEstimate ? false : a.reusable })),
+  } : {}) };
+}
+
 export function manualNeed(entry: Workspace["manual"][number]): Need {
   return { ...entry, kind: "Hors catalogue", measured: null, estimate: null, proposed: entry.quantity,
     lines: [], measures: [], issue: "", state: "missing", details: "" };
@@ -91,6 +116,12 @@ export function manualNeed(entry: Workspace["manual"][number]): Need {
 
 export function packMatches(quantity: number, pack?: number) {
   return pack == null || (pack > 0 && new Decimal(quantity).mod(pack).isZero());
+}
+
+/** Whether the supplier priced the requested article as it stands. Anything else has to be reconciled by hand. */
+export function pricedAsRequested(line: DraftLine, article: Recipient["articles"][number], kind: Recipient["kind"] = "supply") {
+  return kind === "supply" && !line.provisional && !article.unitOnly && !article.ref &&
+    article.title === line.title && article.details === line.details && packMatches(line.quantity, article.pack);
 }
 
 export function quantityOf(text: string) {
@@ -240,7 +271,8 @@ export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mai
       quantity: a.unitOnly ? null : line.quantity });
   }
   if (!rows.length) return null;
-  const groups = [...new Set(rows.map(r => r.family))];
+  const byFamily = Map.groupBy(rows, r => r.family);
+  const groups = [...byFamily.keys()];
   const address = recipient.address?.trim();
   if (address && (!z.email().safeParse(address).success || /[\r\n]/.test(address))) return null;
   const custom = clean(recipient.subject);
@@ -252,13 +284,13 @@ export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mai
   const mail = format === "mail";
   const showFamilies = groups.length <= 6 && (groups.length > 1 || groups[0] !== "Articles");
   if (mail && !showFamilies) parts.push("");
-  for (const family of groups) {
+  for (const [family, members] of byFamily) {
     if (!mail || showFamilies) {
       parts.push("");
       headings.push(parts.length);
       parts.push(family);
     }
-    for (const r of rows.filter(row => row.family === family)) {
+    for (const r of members) {
       const amount = r.quantity == null ? "PU/" + r.unit : formatDecimalInput(r.quantity) + " " + r.unit;
       if (!mail) parts.push([amount, r.label, r.ref].filter(Boolean).join(" × ") + " [" + r.marker + "]");
       else {
@@ -270,7 +302,7 @@ export function sellerDocument(batch: Batch, recipient: Recipient, format?: "mai
   if (recipient.closing?.trim()) parts.push("", recipient.closing.trim());
   parts.push("", "Réponse souhaitée le " + recipient.deadline.split("-").reverse().join("/") + ".", "", signature);
   const document = { address, logo: recipient.logo, token: recipient.token, currency: batch.currency, subject, parts, headings,
-    omittedQuantity: false, rows: groups.flatMap(f => rows.filter(r => r.family === f)) };
+    omittedQuantity: false, rows: [...byFamily.values()].flat() };
   if (!format || format === "mail" || recipient.requested) return document;
   const template = format;
 

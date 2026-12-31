@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { frenchDateOnly, isValidDateOnly } from "@/lib/date-only";
 import { costProof } from "@/lib/estimates/consultation/costs";
-import { offerCents, packMatches, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { offerCents, pricedAsRequested, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { displayUnit } from "@/lib/units/display";
@@ -86,7 +86,7 @@ function ComparisonRow({ batch, n, currency, editable, today, article, ready, ca
     </td>
     {batch.recipients.map((r, i) => {
       const a = r.articles[n], cents = offerCents(a.price);
-      const changed = (r.kind ?? "supply") !== "supply" || a.unitOnly || !packMatches(l.quantity,a.pack) || l.provisional || !!a.ref || a.title !== l.title || a.details !== l.details;
+      const changed = !pricedAsRequested(l, a, r.kind);
       const evidence = [a.articleName, a.quoteRef, a.proof].filter(Boolean).join(" - ");
       return <td key={r.supplier} className="space-y-1 break-words border-b border-l border-border px-4 py-2 text-right text-xs group-last:border-b-0">
         {a.excluded ? <span className="block py-2 text-muted-foreground">Non demandé</span> : <>

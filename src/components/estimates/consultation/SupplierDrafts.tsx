@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { frenchDateOnly } from "@/lib/date-only";
 import { NativeSelect } from "@/components/ui/native-select";
-import { hasSupplierReply, INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { hasSupplierReply, INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, withRecipientFields, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -206,6 +206,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
   async function loadSavedText(previewOnly: boolean) {
     const revisionAtStart = revision.current;
     setCopied("");
+    setLoading(true);
     try {
       const { readMyConsultationTemplate } = await import("@/lib/estimates/consultation/read");
       const { renderConsultationMessage } = await import("@/lib/material-requests/consultation-template");
@@ -225,22 +226,17 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       });
       const sections = body.split("ARTICLES_MERGEONE");
       if (sections.length !== 2) { setCopied("Le modèle doit contenir un bloc de lignes."); return; }
-      if (revision.current !== revisionAtStart) return;
       patch(index, { intro: sections[0].replace(/^Bonjour[,]?\s*/iu, "").trim(), signature: sections[1].trim() });
     } catch { setCopied("Modèle indisponible. Le brouillon reste inchangé."); }
+    finally { setLoading(false); }
   }
   function patch(i: number, fields: Partial<Recipient>) {
     setCopied("");
     if ("intro" in fields || "greeting" in fields || "signature" in fields || "closing" in fields || "kind" in fields) {
       setProfile(null);
     }
-    const current=batch.recipients[i];
-    if ((fields.reference!==undefined&&fields.reference!==current.reference) ||
-      (fields.date!==undefined&&fields.date!==current.date) ||
-      (fields.validUntil!==undefined&&fields.validUntil!==current.validUntil)) {
-      fields.articles=current.articles.map(a=>({...a,retained:false,reusable:deal?false:a.reusable}));
-    }
-    update({ ...batch, recipients: batch.recipients.map((r, n) => n === i ? { ...r, ...fields, token: offers ? r.token : crypto.randomUUID() } : r) });
+    update({ ...batch, recipients: batch.recipients.map((r, n) => n === i
+      ? { ...withRecipientFields(r, fields, !!deal), token: offers ? r.token : crypto.randomUUID() } : r) });
   }
   function article(i: number, row: number, value: Partial<Recipient["articles"][number]>) {
     patch(i, { articles: batch.recipients[i].articles.map((a, n) => n === row ? { ...a, ...value, ...(value.price !== undefined ? {retained: false, reusable: undefined} : {}) } : a) });
@@ -256,10 +252,9 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
         className={recipient.requested ? "self-start" : "self-start @[49rem]/mail:col-start-2 @[49rem]/mail:row-start-1"}>
         <SupplierMail key={index} doc={doc} template={template} feedback={copied} notify={setCopied}
           editable={editable} expired={recipient.deadline < today} ready={ready}
-          toggleTemplate={editable && !frozen ? async () => {
-            if (template) { setProfile(null); setCopied(""); return; }
-            setLoading(true);
-            try { await loadSavedText(true); } finally { setLoading(false); }
+          toggleTemplate={editable && !frozen ? () => {
+            if (template) { setProfile(null); setCopied(""); }
+            else void loadSavedText(true);
           } : undefined} />
       </Disclosure>}
       {!recipient.requested && <fieldset disabled={!editable || frozen} className="min-w-0 space-y-4 @[49rem]/mail:col-start-1 @[49rem]/mail:row-start-1">
@@ -278,7 +273,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
           <option value="service">Fourniture avec prestation</option>
         </NativeSelect>
         {!recipient.intro && !recipient.signature && <Button type="button" variant="outline"
-          onClick={async () => { setLoading(true); try { await loadSavedText(false); } finally { setLoading(false); } }}>
+          onClick={() => void loadSavedText(false)}>
           Préremplir l&apos;introduction et la signature
         </Button>}
         <label className="block text-xs">Salutation<Input placeholder="Bonjour," maxLength={160}

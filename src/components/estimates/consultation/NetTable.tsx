@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import useSWR from "swr";
 import { Circle, CircleCheck, LockKeyhole, Pencil, Plus } from "lucide-react";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -18,7 +18,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import { formatEUR as money } from "@/lib/money";
 import { formatDecimalInput as number } from "@/lib/numeric-input/parsers";
-import { offerCents, quantityOf, type Batch } from "@/lib/estimates/consultation/drafts";
+import { offerCents, quantityOf, withRecipientFields, type Batch } from "@/lib/estimates/consultation/drafts";
 import {
   comparisonTotals,
   evaluateOffer,
@@ -27,6 +27,7 @@ import {
   type Book,
 } from "@/lib/estimates/consultation/net-prices";
 import { loadBook } from "@/lib/estimates/consultation/catalogue-actions";
+import { foldText } from "@/lib/text/fold";
 import { NetReview, type Deal } from "./NetReview";
 import css from "./NetTable.module.css";
 
@@ -40,12 +41,7 @@ export type TableProps = {
   deal?: Deal;
 };
 type Edit = { row: number; col: number };
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/gu, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/gu, "");
+const fold = (s: string) => foldText(s).replace(/[^a-z0-9]/g, "");
 export const diff = (n: number) => (
   <b className={n < 0 ? css.gain : n > 0 ? css.warn : ""}>
     {n > 0 ? "+" : ""}
@@ -80,18 +76,24 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
     [filter, show] = useState(0);
   const [edit, open] = useState<Edit>(),
     [review, setReview] = useState<"prices" | "archive">();
-  const rows = batch.lines.map((l, i) => {
-    const offers = batch.recipients.map((_, j) => evaluateOffer(batch, i, j, book, today, deal?.needs));
-    const col = batch.recipients.findIndex((r, j) => r.articles[i].retained && !offers[j].issue);
-    const p = offers[0]?.product;
-    const source = deal?.needs.find((n) => n.key === l.key);
-    const amounts = new Set(source?.lines.map((s) => s.cost.cents));
-    const old = deal ? (amounts.size === 1 ? [...amounts][0] : null) : (p?.price ?? null);
-    return { i, l, p, col, offers, old, net: col >= 0 ? offers[col].net : null };
-  });
+  const needs = deal?.needs;
+  const rows = useMemo(
+    () =>
+      batch.lines.map((l, i) => {
+        const offers = batch.recipients.map((_, j) => evaluateOffer(batch, i, j, book, today, needs));
+        const col = batch.recipients.findIndex((r, j) => r.articles[i].retained && !offers[j].issue);
+        const p = offers[0]?.product;
+        const source = needs?.find((n) => n.key === l.key);
+        const amounts = new Set(source?.lines.map((s) => s.cost.cents));
+        const old = needs ? (amounts.size === 1 ? [...amounts][0] : null) : (p?.price ?? null);
+        return { i, l, p, col, offers, old, net: col >= 0 ? offers[col].net : null };
+      }),
+    [batch, book, today, needs],
+  );
   const retained = rows.filter((r) => r.col >= 0);
   const totals = comparisonTotals(retained.map((r) => ({ old: r.old, net: r.net!, quantity: r.l.quantity })));
   const archive = rows.flatMap((r) => r.offers.flatMap((o) => o.tariff ?? []));
+  const needle = fold(query);
   const results = rows.filter(
     ({ i, l, p, offers }) =>
       !query ||
@@ -101,7 +103,7 @@ function Matrix(props: TableProps & { account: string; book: Book; refresh: () =
         p?.reference,
         p?.designation,
         ...offers.flatMap((o, j) => [o.sku, batch.recipients[j].articles[i].articleName]),
-      ].some((t) => t && fold(t).includes(fold(query))),
+      ].some((t) => t && fold(t).includes(needle)),
   );
   const chosen = results.filter((r) => r.col >= 0).length;
   function choose(i: number, j: number) {
@@ -368,23 +370,21 @@ function OfferDialog({
       ...(changed ? { proof: undefined, sourceId: undefined } : {}),
     };
     const mode = transport === "included" || transport === "excluded" ? transport : undefined;
-    const reset = date !== r.date || until !== (r.validUntil ?? "") || doc !== r.reference || r.transport !== mode;
+    const next = withRecipientFields(
+      r,
+      {
+        date,
+        validUntil: until,
+        reference: doc,
+        transport: mode,
+        supplierId: r.supplierId ?? sellerFor(book, r.supplier)?.id,
+      },
+      !!deal,
+    );
     update({
       ...batch,
       recipients: batch.recipients.map((s, k) =>
-        k !== col
-          ? s
-          : {
-              ...s,
-              date,
-              validUntil: until,
-              reference: doc,
-              supplierId: s.supplierId ?? sellerFor(book, s.supplier)?.id,
-              transport: mode,
-              articles: s.articles.map((v, n) =>
-                n === row ? fresh : reset ? { ...v, retained: false, reusable: deal ? false : v.reusable } : v,
-              ),
-            },
+        k === col ? { ...next, articles: next.articles.map((v, n) => (n === row ? fresh : v)) } : s,
       ),
     });
     close();

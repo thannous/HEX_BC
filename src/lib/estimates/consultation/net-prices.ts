@@ -4,7 +4,7 @@ import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { isValidDateOnly } from "@/lib/date-only";
 import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import { areSupplierUnitsCompatible } from "../supplier-offer-units";
-import { basisOf, offerCents, packMatches, type Batch } from "./drafts";
+import { basisOf, offerCents, packMatches, pricedAsRequested, type Batch } from "./drafts";
 import type { Need } from "./needs";
 
 export type Part = {
@@ -154,11 +154,18 @@ export function productOf(line: Batch["lines"][number], needs?: Need[]) {
   return ids.size === 1 ? (need.lines[0].productId ?? undefined) : undefined;
 }
 
+const sellerKey = (name: string) => name.trim().toLocaleLowerCase("fr");
+// The screens look up a supplier for each line and each option. A loaded directory is never mutated.
+const sellerIndexes = new WeakMap<Book["sellers"], Map<string, Book["sellers"]>>();
+
 export function sellerFor(book: Book, name: string) {
-  const matches = book.sellers.filter(
-    (s) => s.name.trim().toLocaleLowerCase("fr") === name.trim().toLocaleLowerCase("fr"),
-  );
-  return matches.length === 1 ? matches[0] : undefined;
+  let index = sellerIndexes.get(book.sellers);
+  if (!index) {
+    index = Map.groupBy(book.sellers, (s) => sellerKey(s.name));
+    sellerIndexes.set(book.sellers, index);
+  }
+  const matches = index.get(sellerKey(name));
+  return matches?.length === 1 ? matches[0] : undefined;
 }
 
 export function evaluateOffer(batch: Batch, row: number, col: number, book: Book, today: string, needs?: Need[]) {
@@ -182,13 +189,7 @@ export function evaluateOffer(batch: Batch, row: number, col: number, book: Book
           ? "Offre expirée ou date incorrecte"
           : !packMatches(l.quantity, a.pack)
             ? "Lot à vérifier"
-            : (r.kind && r.kind !== "supply") ||
-                a.unitOnly ||
-                l.provisional ||
-                a.ref ||
-                a.title !== l.title ||
-                a.details !== l.details ||
-                (needs && l.quantity !== l.estimate)
+            : !pricedAsRequested(l, a, r.kind) || (needs && l.quantity !== l.estimate)
               ? "À rapprocher"
               : "";
   const catalogueIssue =

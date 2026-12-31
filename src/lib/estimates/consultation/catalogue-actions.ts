@@ -11,7 +11,7 @@ import { createSupplierPrice, updateSupplierOffer } from "@/lib/catalogue/server
 import { createSupplierPriceSchema } from "@/lib/catalogue/schemas";
 import { getReferencePriceProposal, actOnReferencePrice } from "@/lib/catalogue/reference-price-server";
 import { resolvePriceValidity } from "@/lib/catalogue/price-validity";
-import { account, active, products, project, rows, tree } from "./catalogue-server";
+import { account, products, project, rows, tree } from "./catalogue-server";
 import { materialList, tariffPurchase, tariffSchema, type Book, type Root, type Tariff } from "./net-prices";
 
 export async function searchSupplies(scope: string, query: string, assemblies: boolean, filter = "all", offset = 0) {
@@ -29,53 +29,54 @@ export async function searchSupplies(scope: string, query: string, assemblies: b
         .order("id")
         .range(start, start + 39),
     );
-    return list.map((a) => ({ id: a.id, name: a.name, code: a.reference_code, unit: "ouvrage" }));
+    return list.map((a) => ({ id: a.id, name: a.name, code: a.reference_code }));
   }
-  let q = active(c).or(orIlike(["designation", "reference", "material", "dimensions"], pattern));
-  if (filter === "old") {
-    // Filter before paging, including validated zero prices. The product update
-    // timestamp also changes on unrelated edits and cannot date a purchase.
-    const days = await getStalePriceDaysForTenant(c.tenantId, { supabase: c.supabase });
-    const result = [];
-    let skipped = 0;
-    for (let i = 0; result.length < 40; i += 500) {
-      const page = rows(
-        await c.supabase
-          .from("products")
-          .select(
-            "id, designation, reference, unit, reference_price_source_date, validation:product_reference_price_validations!products_reference_price_validation_fkey(validated_at)",
-          )
-          .eq("tenant_id", c.tenantId)
-          .eq("is_active", true)
-          .eq("catalogue_status", "validated")
-          .or(orIlike(["designation", "reference", "material", "dimensions"], pattern))
-          .or("unit_price_cents.neq.0,reference_price_validation_id.not.is.null")
-          .order("designation")
-          .order("id")
-          .range(i, i + 499),
-      );
-      for (const p of page) {
-        const date = p.validation?.validated_at ?? p.reference_price_source_date;
-        if (date && !isPriceStale({ updatedAt: date }, days)) continue;
-        if (skipped++ < start) continue;
-        result.push({ id: p.id, name: p.designation, code: p.reference, unit: p.unit });
-        if (result.length === 40) break;
-      }
-      if (page.length < 500) break;
+  const page = async (from: number, to: number) => {
+    let q = c.supabase
+      .from("products")
+      .select(
+        "id, designation, reference, reference_price_source_date, validation:product_reference_price_validations!products_reference_price_validation_fkey(validated_at)",
+      )
+      .eq("tenant_id", c.tenantId)
+      .eq("is_active", true)
+      .eq("catalogue_status", "validated")
+      .or(orIlike(["designation", "reference", "material", "dimensions"], pattern));
+    // A validated zero is a price.
+    if (filter === "old") q = q.or("unit_price_cents.neq.0,reference_price_validation_id.not.is.null");
+    if (filter === "missing") q = q.eq("unit_price_cents", 0).is("reference_price_validation_id", null);
+    return rows(await q.order("designation").order("id").range(from, to));
+  };
+  const found = (p: { id: string; designation: string; reference: string | null }) => ({
+    id: p.id,
+    name: p.designation,
+    code: p.reference,
+  });
+  if (filter !== "old") return (await page(start, start + 39)).map(found);
+  // Filter before paging. The product update timestamp also changes on
+  // unrelated edits and cannot date a purchase.
+  const days = await getStalePriceDaysForTenant(c.tenantId, { supabase: c.supabase });
+  const result = [];
+  let skipped = 0;
+  for (let i = 0; result.length < 40; i += 500) {
+    const batch = await page(i, i + 499);
+    for (const p of batch) {
+      const date = p.validation?.validated_at ?? p.reference_price_source_date;
+      if (date && !isPriceStale({ updatedAt: date }, days)) continue;
+      if (skipped++ < start) continue;
+      result.push(found(p));
+      if (result.length === 40) break;
     }
-    return result;
+    if (batch.length < 500) break;
   }
-  if (filter === "missing") q = q.eq("unit_price_cents", 0).is("reference_price_validation_id", null);
-  return rows(
-    await q
-      .order("designation")
-      .order("id")
-      .range(start, start + 39),
-  ).map((p) => ({ id: p.id, name: p.designation, code: p.reference, unit: p.unit }));
+  return result;
 }
 
-export async function loadBook(scope: string, ids: string[]): Promise<Book> {
-  const c = await account(scope);
+export async function loadBook(scope: string, ids: string[]) {
+  return readBook(await account(scope), ids);
+}
+
+// Not exported: a "use server" export would be callable without the account check.
+async function readBook(c: Awaited<ReturnType<typeof account>>, ids: string[]): Promise<Book> {
   const { supabase, tenantId } = c;
   const list = z.array(z.uuid()).max(5000).parse(ids);
   const [articles, sellers, links] = await Promise.all([
@@ -146,7 +147,7 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
   if (!c.isTenantAdmin && offers.some((t) => t.transport))
     throw new Error("Seul un responsable peut enregistrer les conditions de transport.");
   const list = [...new Set(offers.map((t) => t.product))];
-  const book = await loadBook(scope, list);
+  const book = await readBook(c, list);
   const today = new Date().toISOString().slice(0, 10);
   const references = new Map<string, string>();
   for (const t of offers) {
@@ -177,7 +178,7 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
     t.sku = sku;
     references.set(key, sku);
   }
-  const impact = validate ? await project(c, offers) : [];
+  const impact = validate ? await project(c, offers, book.articles) : [];
   return { offers, impact, c };
 }
 export async function previewTariffs(scope: string, input: Tariff[], validate: boolean) {

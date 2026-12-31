@@ -135,8 +135,7 @@
   color: var(--primary);
 }
 .grid small,
-.footer small,
-.label {
+.footer small {
   display: block;
   color: var(--muted-foreground);
   font-weight: 430;

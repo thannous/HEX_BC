@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useCallback, useMemo, useState, type ChangeEvent } from "react";
 import {
   ArrowLeft,
   Calculator,
@@ -15,11 +15,12 @@ import {
   Search,
   X,
 } from "lucide-react";
+import { downloadBlob } from "@/lib/browser-download";
 import { formatCurrency } from "@/lib/money";
+import { foldText } from "@/lib/text/fold";
 import {
   groupRows,
   parseStudyFile,
-  simulate,
   statuses,
   studyRows,
   summarize,
@@ -29,7 +30,8 @@ import {
   type StudyKind,
   type StudyRow,
 } from "@/lib/estimates/counter-study";
-import { StudyEvidence, NewFinding } from "./StudyEvidence";
+import { NewFinding } from "./StudyEvidence";
+import { editable, quantity, StudyLine } from "./StudyLine";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -37,23 +39,13 @@ import css from "./study.module.css";
 
 const dimensions = { level: "Par niveau", network: "Par réseau" } as const;
 type Axis = keyof typeof dimensions;
-const digits = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 4 });
-function quantity(value: number | null, unit: string) {
-  return value === null ? "" : digits.format(value) + " " + unit;
-}
 function units(quantities: Map<string, number>) {
   return Array.from(quantities, ([u, q]) => quantity(q, u)).join(" - ");
 }
-function searchKey(value: string) {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-}
-function editable(row: StudyRow) {
-  return row.kind === "missing" || row.kind === "add";
-}
 
-type Props = { estimate: StudyEstimate; initialFile?: StudyFile; standalone?: boolean };
+type Props = { estimate: StudyEstimate; initialFile?: StudyFile };
 
-export function CounterStudy({ estimate, initialFile, standalone = false }: Props) {
+export function CounterStudy({ estimate, initialFile }: Props) {
   const [file, setFile] = useState<StudyFile | undefined>(
     () => initialFile && parseStudyFile(initialFile, estimate),
   );
@@ -75,12 +67,12 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
   const alternatives = groupRows(scoped, opposite, edits);
   const filtered = cross ? scoped.filter((r) => r[opposite] === cross) : scoped;
   const scope = summarize(filtered, edits);
-  const query = searchKey(search.trim());
+  const query = foldText(search.trim());
   const shown = filtered.filter(
     (r) =>
       (filter === "scenario" ? editable(r) : !filter || r.kind === filter) &&
       (!query ||
-        searchKey(
+        foldText(
           [r.title, r.level, r.network, r.section, r.note, r.source, ...(r.references ?? [])].join(" "),
         ).includes(query)),
   );
@@ -88,19 +80,22 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
   const detail = !!(selected || filter || query);
   const max = groups.reduce((value, g) => Math.max(value, g.base), 1);
   const reviewable = new Set(file?.records.filter((r) => r.reviewed || r.kind === "check").map((r) => r.key));
-  function classify(row: StudyRow, kind: StudyFile["records"][number]["kind"]) {
-    if (!file) return;
-    const records = file.records.map((r) =>
-      r.key === row.section ? { ...r, kind, reviewed: true as const, price: undefined } : r,
-    );
-    setFile({ ...file, records });
-    setEdits((current) => {
-      const next = new Map(current);
-      next.delete(row.id);
-      return next;
-    });
-    if (filter) setFilter(kind);
-  }
+  const classify = useCallback(
+    (row: StudyRow, kind: StudyFile["records"][number]["kind"]) => {
+      if (!file) return;
+      const records = file.records.map((r) =>
+        r.key === row.section ? { ...r, kind, reviewed: true as const, price: undefined } : r,
+      );
+      setFile({ ...file, records });
+      setEdits((current) => {
+        const next = new Map(current);
+        next.delete(row.id);
+        return next;
+      });
+      if (filter) setFilter(kind);
+    },
+    [file, filter],
+  );
   function choose(key: Axis, name = "", status: typeof filter = "") {
     setAxis(key);
     setSelected(name);
@@ -129,31 +124,26 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
       setLoading(false);
     }
   }
+  const header = { versionId: estimate.id, revision: estimate.revision, currency: estimate.currency };
   function exportFile() {
-    const lines: StudyFile["lines"] = [],
-      records: StudyFile["records"] = [];
-    for (const row of rows) {
-      const price = editable(row) ? (unitPrice(row, edits.get(row.id)) ?? undefined) : undefined;
-      const common = {
+    const lines = rows
+      .filter((row) => !row.id.startsWith("record:"))
+      .map((row) => ({
+        id: row.id,
         level: row.level,
         network: row.network,
         source: row.source.slice(0, 500),
         note: row.note,
         references: row.references,
-        price,
+        price: editable(row) ? (unitPrice(row, edits.get(row.id)) ?? undefined) : undefined,
         approved: edits.has(row.id) ? undefined : row.approved,
-      };
-      if (!row.id.startsWith("record:")) lines.push({ ...common, id: row.id });
-    }
-    for (const r of file?.records ?? []) {
-      const id = "record:" + r.key;
-      const price = edits.has(id) ? (unitPrice({ price: null }, edits.get(id)) ?? undefined) : r.price;
-      records.push({ ...r, price });
-    }
+      }));
+    const records = (file?.records ?? []).map((r) => {
+      const edit = edits.get("record:" + r.key);
+      return edit === undefined ? r : { ...r, price: unitPrice({ price: null }, edit) ?? undefined };
+    });
     const next = {
-      versionId: estimate.id,
-      revision: estimate.revision,
-      currency: estimate.currency,
+      ...header,
       title: file?.title ?? "Relevé de contre-étude",
       lines,
       records,
@@ -163,34 +153,21 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
     try {
       const blob = new Blob([JSON.stringify(parseStudyFile(next, estimate))], { type: "application/json" });
       if (blob.size > 12 * 1024 * 1024) throw new Error();
-      const url = URL.createObjectURL(blob),
-        link = document.createElement("a");
-      link.href = url;
-      link.download = "contre-etude-r" + estimate.revision + ".json";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadBlob(blob, "contre-etude-r" + estimate.revision + ".json");
     } catch {
       setError("Relevé trop volumineux ou incomplet. Vérifiez les données avant l'export.");
     }
   }
-  function changePrice(id: string, value: string) {
+  const changePrice = useCallback((id: string, value: string) => {
     setEdits((current) => {
       const next = new Map(current);
       next.set(id, value);
       return next;
     });
-  }
+  }, []);
   function add(record: StudyFile["records"][number]) {
     const next = parseStudyFile(
-      {
-        versionId: estimate.id,
-        revision: estimate.revision,
-        currency: estimate.currency,
-        title: "Relevé local",
-        lines: [],
-        ...file,
-        records: [...(file?.records ?? []), record],
-      },
+      { ...header, title: "Relevé local", lines: [], ...file, records: [...(file?.records ?? []), record] },
       estimate,
     );
     setFile(next);
@@ -500,78 +477,18 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
               <span>PU HT</span>
               <span>Montant HT</span>
             </div>
-            {shown.map((r) => {
-              const edit = edits.get(r.id),
-                value = simulate(r, edit);
-              const invalid = !!edit?.trim() && value === null;
-              return (
-                <div key={r.id} className={css.line}>
-                  <div className={css.lineTitle}>
-                    <span className={css.badge} data-kind={r.kind}>
-                      {statuses[r.kind]}
-                    </span>
-                    <small>
-                      {r.section} - {r.level} - {r.network}
-                    </small>
-                    <b>{r.title}</b>
-                    <StudyEvidence row={r} plans={file?.plans} />
-                    {r.id.startsWith("record:") && reviewable.has(r.section) && (
-                      <label className={css.review}>
-                        Décision locale
-                        <NativeSelect
-                          size="sm"
-                          value={r.kind}
-                          onChange={(e) => classify(r, e.target.value as StudyFile["records"][number]["kind"])}
-                        >
-                          <option value="check">À vérifier</option>
-                          {r.quantity && r.unit && <option value="add">Simuler en complément</option>}
-                          <option value="sold">Déjà vendu</option>
-                          <option value="excluded">Écarter</option>
-                        </NativeSelect>
-                      </label>
-                    )}
-                  </div>
-                  <span>{quantity(r.quantity, r.unit)}</span>
-                  <div>
-                    {editable(r) && r.quantity && r.quantity > 0 ? (
-                      <>
-                        <Input
-                          size="sm"
-                          aria-label={"PU simulé " + r.title}
-                          inputMode="decimal"
-                          maxLength={11}
-                          placeholder="À saisir"
-                          aria-invalid={invalid}
-                          value={edit ?? (r.price ? (r.price / 100).toFixed(2).replace(".", ",") : "")}
-                          onChange={(e) => changePrice(r.id, e.target.value)}
-                        />
-                        {invalid && (
-                          <small role="alert" className={css.error}>
-                            Vérifiez le PU et le montant.
-                          </small>
-                        )}
-                      </>
-                    ) : r.price && r.kind === "priced" ? (
-                      money(r.price)
-                    ) : (
-                      "-"
-                    )}
-                  </div>
-                  <b className={editable(r) ? css.accent : undefined}>
-                    {r.kind === "priced" ? money(r.base) : value !== null ? "+ " + money(value) : "-"}
-                    {editable(r) && (
-                      <small>
-                        {value === null
-                          ? "En attente"
-                          : r.approved && edit === undefined
-                            ? "PU validé - relevé"
-                            : "Hypothèse"}
-                      </small>
-                    )}
-                  </b>
-                </div>
-              );
-            })}
+            {shown.map((r) => (
+              <StudyLine
+                key={r.id}
+                row={r}
+                edit={edits.get(r.id)}
+                plans={file?.plans}
+                reviewable={r.id.startsWith("record:") && reviewable.has(r.section)}
+                currency={estimate.currency}
+                classify={classify}
+                changePrice={changePrice}
+              />
+            ))}
           </div>
           {!shown.length && <p className={css.none}>Aucun poste pour cette sélection.</p>}
         </section>
@@ -581,7 +498,7 @@ export function CounterStudy({ estimate, initialFile, standalone = false }: Prop
           {all.approved > 0 && "¹ Validation indiquée dans le relevé importé. "}Les ajouts sont bruts, hors recalcul
           des remises et arrondis du devis. Exportez le relevé pour conserver vos essais.
         </span>
-        {!standalone && <a href={`/dashboard/estimates/${estimate.id}`}>Retour au devis</a>}
+        <a href={`/dashboard/estimates/${estimate.id}`}>Retour au devis</a>
       </footer>
     </div>
   );

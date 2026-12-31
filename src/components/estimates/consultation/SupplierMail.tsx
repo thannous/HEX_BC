@@ -16,7 +16,7 @@ export function SupplierMail({ doc, template, feedback, notify, editable, expire
   editable: boolean;
   expired: boolean;
   ready: () => Promise<boolean>;
-  toggleTemplate?: () => Promise<void>;
+  toggleTemplate?: () => void;
 }) {
   const disabled = !doc || !editable || expired;
   async function copyField(label: string, value: string) {
