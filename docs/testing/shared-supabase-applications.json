@@ -2597,6 +2597,25 @@
         "Aucune ligne réécrite. Aucune entreprise n'a encore réglé ses rôles : personne ne voit de différence aujourd'hui.",
         "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
       ]
+    },
+    {
+      "date": "2026-12-31",
+      "title": "Base partagée · points longs du brief, demande du client et « Utiliser » un poste sur un plan (#1842, #1863, #1872, #1874)",
+      "migrations": [
+        "20261228110800_brief_points_750",
+        "20261229113300_intake_client_request",
+        "20261231141700_takeoff_use_poste_on_plan",
+        "20261231220000_takeoff_use_any_poste_on_plan"
+      ],
+      "checks": [
+        "Après fusion dans main (b54390804). Appliquées une par une, dans l'ordre, avec leur SQL exact et le nom complet du fichier. Aucune erreur.",
+        "Le registre passe de 648 à 652 entrées, versions distantes 20261231230821, 20261231230852, 20261231230917 et 20261231230943. Taille et SHA-256 du SQL enregistré identiques aux fichiers Git : 9006, 6639, 6302 et 6499 octets.",
+        "private.sync_brief_register et public.read_affaire_intake_brief_inputs étaient celles du dépôt juste avant. Leur texte et celui de public.use_takeoff_poste_on_plan sont maintenant ceux de main.",
+        "Les fonctions publiques ajoutées ou remplacées ne sont ouvertes qu'à service_role, private.sync_brief_register à aucun rôle de l'application. Advisors de sécurité : 246, dont aucun ne cite ces fonctions ni la table modifiée.",
+        "Une colonne vide ajoutée à private.affaire_intake_contracts, aucune ligne réécrite.",
+        "20261231230000_supplier_offer_expected_version (#1874) n'est pas appliquée : la confirmation demandée par le connecteur a expiré. Relu ensuite, le registre ne la contient pas et public.update_supplier_offer est inchangée. À appliquer avant de déployer ce code.",
+        "Fonctions non exécutées sur la base partagée, aucun test métier en écriture et aucun déploiement."
+      ]
     }
   ]
 }
