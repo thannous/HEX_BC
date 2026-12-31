@@ -186,11 +186,11 @@ export function DirectionAlertDecisionActions({ alert, decision, tone }: Readonl
   });
 }
 
-/** The note form of a decision: a required note, then confirm and cancel. */
-export function DirectionAlertNoteForm({ alert, decision, confirmLabel, confirmVariant = "primary", className }: Readonly<{
+/** The note form of a decision: a required note, then confirm and cancel. The moves are hidden while it is open, so its
+ *  button names the decision being recorded. */
+export function DirectionAlertNoteForm({ alert, decision, confirmVariant = "primary", className }: Readonly<{
   alert: DirectionSyntheticAlert;
   decision: DirectionAlertDecision;
-  confirmLabel: string;
   confirmVariant?: ButtonProps["variant"];
   className?: string;
 }>) {
@@ -219,7 +219,7 @@ export function DirectionAlertNoteForm({ alert, decision, confirmLabel, confirmV
           loading={decision.isPending}
           onClick={() => decision.confirm(alert)}
         >
-          {confirmLabel}
+          {decision.editingStatus(alert) === "assumed" ? "Confirmer l'hypothèse" : "Confirmer la fausse alerte"}
         </Button>
         <Button type="button" variant={confirmVariant === "primary" ? "outline" : "ghost"} onClick={decision.close}>
           Annuler

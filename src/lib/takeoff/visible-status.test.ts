@@ -38,6 +38,9 @@ describe("failure texts", () => {
     expect(getTakeoffFailureReasonLabel({ errorCode: "TAKEOFF_LEVEL_C_INVALID_SCHEMA", fallbackMessage: message })).toBe(message);
     expect(getTakeoffFailureReasonLabel({ errorCode: "TAKEOFF_LEVEL_C_INVALID_SCHEMA", fallbackMessage: "FICTIONAL_PLAN_MARKER" }))
       .toBe("Extraction incomplète sur ce document.");
+    // A row stored before the plain punctuation of #1848.
+    expect(getTakeoffFailureReasonLabel({ errorCode: "TAKEOFF_LEVEL_C_INVALID_SCHEMA",
+      fallbackMessage: "La réponse de l’analyse n’est pas exploitable pour ce plan et le métré peut être relancé." })).toBe(message);
   });
 
   it("shows why a request paid by a key stopped, as its worker recorded it, and no other stored text", () => {

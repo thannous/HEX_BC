@@ -208,7 +208,7 @@ export function ImportWizardFileStageSection({
               tone="danger"
               icon={<CircleXIcon />}
               title={selectedFile.name}
-              status={<p className="text-danger">{pdfReviewError ?? formatError}</p>}
+              status={<p className="text-danger" role="alert">{pdfReviewError ?? formatError}</p>}
               actions={
                 <Button variant="outline" size="md" onClick={clearSelectedFile}>
                   Choisir un autre fichier

@@ -148,7 +148,8 @@ function SupplyCostBody({ cost }: Readonly<{ cost: SupplyCost }>) {
         <InfoPopover label="Calcul du coût des fournitures" title="Calcul du coût">
           <p>Commandé : bons confirmés ou reçus, au prix réel.</p>
           <p>En cours : brouillons et bons envoyés.</p>
-          <p>Hors calcul : port, remises et frais généraux.</p>
+          <p>Port et remises : comptés, sans budget.</p>
+          <p>Frais généraux : hors calcul.</p>
         </InfoPopover>
       ) : undefined}
     >

@@ -60,8 +60,10 @@ const IN_FLIGHT_VISIBLE_STATUS_SET = new Set<TakeoffVisibleJobStatus>(
 
 export const REJECTED_PROVIDER_ANSWER_MESSAGE = "La réponse de l'analyse n'est pas exploitable pour ce plan et le métré peut être relancé.";
 
+/** The rejected answer's fixed text, or nothing. Rows stored before the plain punctuation of #1848 carry « ’ ». */
 export function rejectedProviderAnswerMessage(code: string | null | undefined, storedMessage: string | null | undefined) {
-  return (code === "AI_SCHEMA" || code === "TAKEOFF_LEVEL_C_INVALID_SCHEMA") && storedMessage === REJECTED_PROVIDER_ANSWER_MESSAGE
+  return (code === "AI_SCHEMA" || code === "TAKEOFF_LEVEL_C_INVALID_SCHEMA")
+    && storedMessage?.replaceAll("’", "'") === REJECTED_PROVIDER_ANSWER_MESSAGE
     ? REJECTED_PROVIDER_ANSWER_MESSAGE : undefined;
 }
 

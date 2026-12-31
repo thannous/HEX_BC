@@ -370,6 +370,21 @@ describe("AffaireRegisterCard", () => {
     expect(blocking).not.toContain("registerSeverity");
   });
 
+  it("keeps the blocking view in sight once a search narrows it, and removes it alone", () => {
+    search = new URLSearchParams("view=register&registerBlocking=1&registerSearch=garde-corps");
+    renderRegister({ registerPage: registerPage({}, { blockingOnly: true, search: "garde-corps" }) });
+    const blocking = screen.getByRole("button", { name: "Bloquants 1" });
+    expect(blocking).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Retirer le filtre « Bloquants »" }));
+    const removed = String(replace.mock.calls.at(-1)?.[0]);
+    expect(removed).not.toContain("registerBlocking");
+    expect(removed).toContain("registerSearch=garde-corps");
+    // The panel hides the list of the filters in force: the view still says it.
+    fireEvent.click(screen.getByRole("button", { name: "Filtres du registre" }));
+    expect(screen.queryByRole("group", { name: "Filtres actifs" })).toBeNull();
+    expect(blocking).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("gives its actions to the page's head, the estimate's checks in their menu", async () => {
     const head = document.body.appendChild(document.createElement("div"));
     const onOpenChecks = vi.fn();
