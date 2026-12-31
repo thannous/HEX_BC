@@ -10,7 +10,7 @@ import { hasDrawnLetters } from "@/lib/takeoff/vectors/page-images";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
 import type { ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { totalRuns, vectorTotalDoubts } from "@/lib/takeoff/vectors/doubts";
-import { AIR_DUCT_CATEGORY, bridgeEvidence, extentToCheck, heldSizesEvidence, inheritedBranchEvidence, insulationDesignation, materialLegendEvidence, pricedSurfaceQuantity, proposalEvidence, runsEvidence, surfaceWording, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, VECTOR_NETWORK_CATEGORY, vectorLineConfidence, vectorNetworkName } from "@/lib/takeoff/vectors/items";
+import { AIR_DUCT_CATEGORY, extentToCheck, insulationDesignation, insulationEvidence, pipeEvidence, pricedSurfaceQuantity, surfaceWording, VECTOR_INSULATION_CATEGORY, VECTOR_ITEM_CONFIDENCE, VECTOR_NETWORK_CATEGORY, vectorLineConfidence, vectorNetworkDesignation } from "@/lib/takeoff/vectors/items";
 import type { NetworkRun } from "@/lib/takeoff/vectors/measure";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
 import { OTHER_CLASSES, printedSize, SUB_NETWORK_MAX_LENGTH, type SizeNotation } from "@/lib/takeoff/vectors/vocabulary";
@@ -273,12 +273,6 @@ export type VectorItemRecord = {
   notation?: SizeNotation | null;
 };
 
-const MATERIAL_LABELS: Record<string, string> = {
-  "inox-316l": "Inox 316L", "inox-304l": "Inox 304L", inox: "Inox", pvc: "PVC", "pvc-pression": "PVC pression",
-  multicouche: "multicouche", per: "PER", pehd: "PEHD", pp: "PP", cuivre: "cuivre", fonte: "fonte SMU",
-  "acier-galvanise": "acier galvanisé", "acier-noir": "acier noir", acier: "acier",
-};
-
 /**
  * A measured length (network or insulation) as parts of at most
  * VECTOR_GEOMETRY_LIMITS.segments runs, of nearly equal counts, so that each
@@ -338,11 +332,9 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
     // The doubts and confidence of vectorItems (items.ts), on every part of a split length and on its insulation.
     const doubts = vectorTotalDoubts(reading, total);
     const confidence = vectorLineConfidence(doubts, total.reviewExtent);
-    const material = total.material ? MATERIAL_LABELS[total.material] ?? total.material : null;
     const size = total.dn === null ? null : printedSize(total.dn, total.notation);
     // A reading of before the notation was kept has none to carry: its sizes stay « DN n », read either way.
     const notation = total.notation === undefined ? {} : { notation: total.notation };
-    const code = vectorNetworkName(total.network, total.subNetwork);
     const base = { ...(zone && { scale_zone: total.scale_zone }), network: total.network,
       ...(total.subNetwork !== undefined && { sub_network: total.subNetwork }), material: total.material, dn: total.dn, zone: location.zone, level: location.level,
       ...(total.reviewExtent === "proposed" && { proposed: true as const }),
@@ -353,9 +345,10 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
       records.push({
         ...(total.reviewExtent && { reviewExtent: true as const }),
         item: {
-          designation: extentToCheck(total) ?? [code, material, size].filter(Boolean).join(" "),
+          designation: extentToCheck(total) ?? vectorNetworkDesignation(total.network, total.material, size, total.subNetwork),
           quantity: part.quantity, unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, confidence,
-          evidence: `Lecture vectorielle : ${runsEvidence(count, total.reviewExtent, `${partOf(index, pipes.length)}, échelle ${scale}.`)}${materialLegendEvidence(part.runs.find(run => run.materialLegend)?.materialLegend)}${heldSizesEvidence(part.runs, denominator)}${inheritedBranchEvidence(part.runs, denominator)}${bridgeEvidence(part.runs)}${proposalEvidence(total.reviewExtent)}`,
+          evidence: pipeEvidence({ runs: part.runs, reviewExtent: total.reviewExtent, count, materialLegend: part.runs.find(run => run.materialLegend)?.materialLegend,
+            scale, denominator, part: partOf(index, pipes.length) }),
         },
         doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "network", ...base, segments_m: part.runs.map(segmentOf), length_m: part.length_m }),
@@ -369,7 +362,7 @@ export function vectorItemRecords(reading: VectorPageReading, location: VectorPa
         ...(total.reviewExtent && { reviewExtent: true as const }),
         item: {
           designation: insulation, quantity: part.quantity, unit: "ml", category: VECTOR_INSULATION_CATEGORY, confidence,
-          evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge${partOf(index, insulated.length)}, échelle ${scale}.${heldSizesEvidence(part.runs, denominator)}${inheritedBranchEvidence(part.runs, denominator)}${bridgeEvidence(part.runs)}${proposalEvidence(total.reviewExtent)}`,
+          evidence: insulationEvidence({ runs: part.runs, reviewExtent: total.reviewExtent, scale, denominator, part: partOf(index, insulated.length) }),
         },
         doubts: [...doubts],
         geometry: VectorItemGeometrySchema.parse({ schema_version: 1, kind: "insulation", ...base, material: "calorifuge",

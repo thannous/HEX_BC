@@ -80,8 +80,8 @@ export function rowsPastHeadings(rows: readonly (readonly string[])[], headingIn
  * last titled column go on after it, the table has such a column (a total, a merged « Prix »): only the quoted rows longer
  * than the others are left. Titles and rows not priced reach no price: they do not count.
  */
-export function shiftedRows(rows: readonly (readonly string[])[], headingIndex: number): Set<number> {
-  const past = rowsPastHeadings(rows, headingIndex);
+export function shiftedRows(rows: readonly (readonly string[])[], headingIndex: number,
+  past = rowsPastHeadings(rows, headingIndex)): Set<number> {
   const titled = titledColumns(rows[headingIndex]);
   const reaching = rows.filter((row, index) => index > headingIndex && filledFrom(row, titled - 1)).length;
   const filled = [...past].filter((index) => filledFrom(rows[index]!, titled)).length;

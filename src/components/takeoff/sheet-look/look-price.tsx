@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { euroInputFromCents } from "@/lib/money";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import type { SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
+import { SHEET_LOOK_FAILURES, type SheetLookView } from "@/lib/takeoff/sheet-look/contracts";
 
 /** What the two screens that pay Claude for a look at a sheet share: the card of a sheet, and the check of a measured drawing. */
 
@@ -22,6 +22,14 @@ export const sentence = (error: unknown) => userErrorMessage(error, "La réponse
 export const euros = (cents: number) => `${euroInputFromCents(cents)}\u00a0€`;
 /** The amount as it is read before the press that pays. */
 export const amountText = (estimateEuroCents: number, ceilingEuroCents: number) => `Environ ${euros(estimateEuroCents)}, ${euros(ceilingEuroCents)} au plus.`;
+/** Why a look brought nothing, with what it cost when that is known. */
+export const failureText = ({ failure, costEuroCents }: Pick<SheetLookView, "failure" | "costEuroCents">) =>
+  SHEET_LOOK_FAILURES[failure ?? "FAILED"].replace(/\.$/, costEuroCents ? ` (${euros(costEuroCents)}).` : ".");
+
+/** Moves the keyboard to what was waited for, never the page, unless the person went on, out of what asked (`within`): to the launch for one. */
+export function moveKeyboard(within: RefObject<HTMLElement | null>, place: RefObject<HTMLElement | null>) {
+  if (document.activeElement === document.body || within.current?.contains(document.activeElement)) place.current?.focus({ preventScroll: true });
+}
 
 /** « Mon profil » leads there, in the sentence that sends to it. */
 export function Said({ text }: { text: string }) {

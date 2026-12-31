@@ -1,28 +1,23 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
-import { ROLES } from "@/lib/auth/role-policy";
-import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
-import { ApiError, badRequest, conflict, forbidden } from "@/lib/http/api-error";
+import { ApiError, badRequest, conflict } from "@/lib/http/api-error";
 import { readJsonBody } from "@/lib/http/json-body";
-import { isJsonContentType } from "@/lib/http/request";
 import { runInRouteRequestScope } from "@/lib/http/route-request-scope";
 import { docxMime, type Entry } from "@/lib/profile-export/document/contents";
 import { draftEntries } from "@/lib/profile-export/document/drafts";
 import { modelEntries } from "@/lib/profile-export/document/templates";
 import { makeWord } from "@/lib/profile-export/document/word";
+import { assertOwnRequest, ownerContext, ownerShape, privateHeaders as headers } from "@/lib/profile-export/owner-request";
 
 export const runtime = "nodejs";
 
-const owner = { userId: z.uuid(), tenantId: z.uuid(), role: z.enum(ROLES) };
 const schema = z.discriminatedUnion("mode", [
-  z.strictObject({ ...owner, mode: z.literal("models") }),
-  z.strictObject({ ...owner, mode: z.literal("drafts") }),
-  z.strictObject({ ...owner, mode: z.literal("download"),
+  z.strictObject({ ...ownerShape, mode: z.literal("models") }),
+  z.strictObject({ ...ownerShape, mode: z.literal("drafts") }),
+  z.strictObject({ ...ownerShape, mode: z.literal("download"),
     ids: z.array(z.string().regex(/^[dm]-[a-f0-9]{64}$/)).min(1).max(1050) }),
 ]);
-
-const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
 
 // Bind the download to exactly the previewed text. Duplicate labels and even identical
 // drafts are legitimate. Inserting a different entry can never silently change a selection.
@@ -34,16 +29,11 @@ function identify(entries: Entry[]) {
 }
 
 async function respond(request: Request) {
-  if (!isJsonContentType(request) || request.headers.get("sec-fetch-site") === "cross-site") {
-    throw badRequest("Requête invalide.");
-  }
+  assertOwnRequest(request);
   const parsed = schema.safeParse(await readJsonBody(request, { maxBytes: 96_000 }));
   if (!parsed.success) throw badRequest("Sélection invalide.");
   const input = parsed.data;
-  const ctx = await getFreshAuthenticatedTenantContext();
-  if (ctx.tenantId !== input.tenantId || ctx.userId !== input.userId || ctx.tenantRole !== input.role) {
-    throw forbidden("Profil modifié.");
-  }
+  const ctx = await ownerContext(input);
   const models = async () => identify(await modelEntries(ctx));
   const drafts = async () => {
     const { entries, notice } = await draftEntries(ctx, request.signal);

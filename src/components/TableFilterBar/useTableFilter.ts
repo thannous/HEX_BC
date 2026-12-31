@@ -1,9 +1,5 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type {
-  DateRangeValue,
-  FilterConfig,
-  FilterState,
-  FilterValue,
   SearchConfig,
   SortDirection,
   SortOption,
@@ -33,19 +29,13 @@ function getNestedValue(obj: Record<string, unknown>, path: string): unknown {
   return current;
 }
 
-function isDateRangeEmpty(value: DateRangeValue): boolean {
-  return !value.from && !value.to;
-}
-
 type UseTableFilterOptions<T> = {
   data: T[];
   searchConfig?: SearchConfig;
-  filters?: FilterConfig[];
   sortOptions?: SortOption[];
   defaultSort?: SortState;
   onDataChange?: (filteredData: T[]) => void;
   initialSearchValue?: string;
-  initialFilterState?: FilterState;
 };
 
 function areArraysShallowEqual<T>(left: T[], right: T[]): boolean {
@@ -60,29 +50,12 @@ function areArraysShallowEqual<T>(left: T[], right: T[]): boolean {
 export function useTableFilter<T extends Record<string, unknown>>(
   options: UseTableFilterOptions<T>
 ): UseTableFilterReturn<T> {
-  const { data, searchConfig, filters, sortOptions, defaultSort, onDataChange, initialSearchValue, initialFilterState } = options;
+  const { data, searchConfig, sortOptions, defaultSort, onDataChange, initialSearchValue } = options;
 
   // Search state with deferred value for performance
   const [searchInput, setSearchInput] = useState(initialSearchValue ?? "");
   const deferredSearch = useDeferredValue(searchInput);
   const isSearchPending = searchInput !== deferredSearch;
-
-  const [filterState, setFilterState] = useState<FilterState>(() => {
-    const initial: FilterState = {};
-    filters?.forEach((f) => {
-      if (f.type === "date-range") {
-        initial[f.key] = { from: "", to: "" };
-      } else if (f.type === "multi-select") {
-        initial[f.key] = [];
-      } else {
-        initial[f.key] = "";
-      }
-    });
-    if (initialFilterState) {
-      return { ...initial, ...initialFilterState };
-    }
-    return initial;
-  });
 
   const [sortState, setSortState] = useState<SortState>(() => {
     if (defaultSort) return defaultSort;
@@ -110,37 +83,6 @@ export function useTableFilter<T extends Record<string, unknown>>(
       );
     }
 
-    for (const [key, value] of Object.entries(filterState)) {
-      const filterConfig = filters?.find((f) => f.key === key);
-      if (!filterConfig) continue;
-
-      if (filterConfig.type === "select") {
-        if (!value || value === "") continue;
-        result = result.filter((item) => {
-          const itemValue = getNestedValue(item, key);
-          return String(itemValue) === value;
-        });
-      } else if (filterConfig.type === "multi-select") {
-        const values = value as string[];
-        if (values.length === 0) continue;
-        result = result.filter((item) => {
-          const itemValue = getNestedValue(item, key);
-          return values.includes(String(itemValue));
-        });
-      } else if (filterConfig.type === "date-range") {
-        const { from, to } = value as DateRangeValue;
-        if (!from && !to) continue;
-        result = result.filter((item) => {
-          const dateValue = getNestedValue(item, key);
-          if (!dateValue) return false;
-          const date = new Date(dateValue as string);
-          if (from && date < new Date(from)) return false;
-          if (to && date > new Date(to + "T23:59:59")) return false;
-          return true;
-        });
-      }
-    }
-
     if (sortState) {
       const { key, direction } = sortState;
       result.sort((a, b) => {
@@ -165,7 +107,7 @@ export function useTableFilter<T extends Record<string, unknown>>(
     }
 
     return result;
-  }, [data, deferredSearch, searchFieldsKey, filterState, filters, sortState]);
+  }, [data, deferredSearch, searchFieldsKey, sortState]);
 
   const onDataChangeRef = useRef(onDataChange);
   const lastNotifiedDataRef = useRef<T[] | null>(null);
@@ -187,58 +129,7 @@ export function useTableFilter<T extends Record<string, unknown>>(
     handler(filteredData);
   }, [filteredData]);
 
-  const activeFilterCount = useMemo(() => {
-    let count = 0;
-    for (const [key, value] of Object.entries(filterState)) {
-      const filterConfig = filters?.find((f) => f.key === key);
-      if (!filterConfig) continue;
-
-      if (filterConfig.type === "select" && value && value !== "") {
-        count++;
-      } else if (filterConfig.type === "multi-select" && (value as string[]).length > 0) {
-        count++;
-      } else if (filterConfig.type === "date-range" && !isDateRangeEmpty(value as DateRangeValue)) {
-        count++;
-      }
-    }
-    return count;
-  }, [filterState, filters]);
-
-  const setFilter = (key: string, value: FilterValue) => {
-    setFilterState((prev) => ({ ...prev, [key]: value }));
-  };
-
-  const clearFilter = (key: string) => {
-    const filterConfig = filters?.find((f) => f.key === key);
-    if (!filterConfig) return;
-
-    setFilterState((prev) => {
-      const next = { ...prev };
-      if (filterConfig.type === "date-range") {
-        next[key] = { from: "", to: "" };
-      } else if (filterConfig.type === "multi-select") {
-        next[key] = [];
-      } else {
-        next[key] = "";
-      }
-      return next;
-    });
-  };
-
-  const clearAllFilters = () => {
-    setSearchInput("");
-    const reset: FilterState = {};
-    filters?.forEach((f) => {
-      if (f.type === "date-range") {
-        reset[f.key] = { from: "", to: "" };
-      } else if (f.type === "multi-select") {
-        reset[f.key] = [];
-      } else {
-        reset[f.key] = "";
-      }
-    });
-    setFilterState(reset);
-  };
+  const clearAllFilters = () => setSearchInput("");
 
   const setSort = (key: string, direction?: SortDirection) => {
     const sortOption = sortOptions?.find((s) => s.key === key);
@@ -263,11 +154,7 @@ export function useTableFilter<T extends Record<string, unknown>>(
     setSearchValue: setSearchInput,
     isSearchPending,
 
-    filterState,
-    setFilter,
-    clearFilter,
     clearAllFilters,
-    activeFilterCount,
 
     sortState,
     setSort,

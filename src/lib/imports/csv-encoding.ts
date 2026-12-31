@@ -1,3 +1,5 @@
+import { decodeTextFile } from "@/lib/text/delimited";
+
 const UTF8_MARK = [0xef, 0xbb, 0xbf] as const;
 
 /**
@@ -22,16 +24,12 @@ export function withReadableCsvEncoding(bytes: ArrayBuffer): ArrayBuffer {
   if (marked || view.includes(0)) return bytes;
   if (OTHER_TEXT_FORMAT.test(new TextDecoder("latin1").decode(view.subarray(0, 1024)))) return bytes;
 
-  let text = view;
-  try {
-    new TextDecoder("utf-8", { fatal: true }).decode(view);
-  } catch {
-    // Latin-1 and Windows-1252 only differ there.
-    if (!view.some((byte) => byte >= 0x80 && byte <= 0x9f)) return bytes;
-    text = new TextEncoder().encode(new TextDecoder("windows-1252").decode(view));
-  }
-  const readable = new Uint8Array(UTF8_MARK.length + text.length);
+  const { text, encoding } = decodeTextFile(view);
+  // Latin-1 and Windows-1252 only differ there.
+  if (encoding === "windows-1252" && !view.some((byte) => byte >= 0x80 && byte <= 0x9f)) return bytes;
+  const encoded = encoding === "utf-8" ? view : new TextEncoder().encode(text);
+  const readable = new Uint8Array(UTF8_MARK.length + encoded.length);
   readable.set(UTF8_MARK);
-  readable.set(text, UTF8_MARK.length);
+  readable.set(encoded, UTF8_MARK.length);
   return readable.buffer;
 }

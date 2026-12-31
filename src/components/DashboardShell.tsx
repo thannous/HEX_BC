@@ -474,7 +474,7 @@ export function DashboardShell({
           >
             {isToolWorkspace ? (
               // Tool mode: the screen owns the whole height between the shell bars; its panels scroll, never the page.
-              <div className={styles.tool} data-layout="tool">
+              <div className={styles.tool}>
                 {page}
               </div>
             ) : (

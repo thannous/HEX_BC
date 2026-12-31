@@ -140,7 +140,6 @@ export function EstimateChecklist({
   onShowAnomalies,
   onShowLine,
   onOpenSettings,
-  onOpenVersionZero,
   onBeforeGeneratePdf,
   onPdfPrepared,
   onRecheckSend,
@@ -221,7 +220,6 @@ export function EstimateChecklist({
               projectId={projectId}
               onShowLine={onShowLine}
               onOpenSettings={onOpenSettings}
-              onOpenVersionZero={onOpenVersionZero}
               onBeforeGeneratePdf={onBeforeGeneratePdf}
               onPdfPrepared={onPdfPrepared}
               onPdfReady={onRecheckSend}

@@ -9,11 +9,7 @@ import { SaveIcon } from "lucide-react";
 import type { DeliverySiteCreateResult } from "@/components/DeliverySiteCreateModal";
 import { LoadingState } from "@/components/layout/loading-state";
 import { PageHeader } from "@/components/layout/page-header";
-import {
-  PurchaseOrderDocument,
-  type OrderItemData,
-  type DeliverySiteData,
-} from "@/components/PurchaseOrderDocument";
+import { PurchaseOrderDocument } from "@/components/PurchaseOrderDocument";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import {
   deliveryModeOf,
@@ -21,11 +17,7 @@ import {
   storedOrderAffaire,
   type StoredOrderLineFields,
 } from "@/lib/purchase-orders/order-lines";
-import {
-  PURCHASE_ORDER_AMOUNT_LINE_UNIT,
-  PURCHASE_ORDER_DEFAULT_TAX_RATE_BP,
-  type PurchaseOrderAmountKind,
-} from "@/lib/purchase-orders/line-kinds";
+import { PURCHASE_ORDER_DEFAULT_TAX_RATE_BP } from "@/lib/purchase-orders/line-kinds";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useUserContext } from "@/lib/auth/user-context";
@@ -34,12 +26,13 @@ import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { assertCompletePurchaseOrderSnapshot } from "@/lib/purchase-orders/access";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
-import { computeDraftOrder, newDraftItem, type DraftItem } from "../../_components/draft-lines";
+import { newDraftItem, type DraftItem } from "../../_components/draft-lines";
 import { OrderDocumentViewport } from "../../_components/OrderDocumentViewport";
 import { OrderFormActions } from "../../_components/OrderFormActions";
 import type { ManualDelivery } from "@/lib/purchase-orders/delivery";
 import { OrderDeliveryFields } from "../../_components/OrderDeliveryFields";
 import { useDeliveryDateState } from "../../_components/use-delivery-date-state";
+import { useDraftLines } from "../../_components/use-draft-lines";
 import { useOrderPickers } from "../../_components/use-order-pickers";
 import { useOrderSubmission } from "../../_components/use-order-submission";
 
@@ -83,21 +76,6 @@ type ExistingItem = StoredOrderLineFields & {
   tax_rate_bp: number;
 };
 
-const AMOUNT_LINE_DESIGNATIONS: Record<PurchaseOrderAmountKind, string> = {
-  shipping: "Frais de port",
-  discount: "Remise",
-};
-
-/** The supplier's shipping, or a global discount: an amount imputed to the order's affaire, typed by the office. */
-function newAmountItem(kind: PurchaseOrderAmountKind, taxRateBp: number): DraftItem {
-  return {
-    ...newDraftItem(taxRateBp),
-    designation: AMOUNT_LINE_DESIGNATIONS[kind],
-    lineKind: kind,
-    imputation: "Affaire",
-  };
-}
-
 function existingItemToDraft(item: ExistingItem, fromRequestOrder: boolean): DraftItem {
   const shown = storedLineDocumentFields(item, { fromRequest: fromRequestOrder, onScreen: true });
   return {
@@ -137,8 +115,7 @@ export default function EditOrderPage() {
   const deliveryDate = useDeliveryDateState();
   const resetDeliveryDate = deliveryDate.reset;
   const [notes, setNotes] = useState<string>("");
-  const [items, setItems] = useState<DraftItem[]>([]);
-  const [newLineTaxRateBp, setNewLineTaxRateBp] = useState(PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
+  const { items, orderTotals, totalsError, documentItems, orderLines, resetLines, ...lineActions } = useDraftLines();
   const [orderDate, setOrderDate] = useState<string>("");
   const [reference, setReference] = useState<string>("");
   const { pending: saving, receipt, submitOrder, formError, setFormError } = useOrderSubmission();
@@ -188,11 +165,11 @@ export default function EditOrderPage() {
       setNotes(order.notes ?? "");
       setOrderDate(order.order_date);
       setReference(order.reference);
-      setNewLineTaxRateBp(commonTaxRateBp ?? PURCHASE_ORDER_DEFAULT_TAX_RATE_BP);
-      setItems(
+      resetLines(
         orderItems.length > 0
           ? orderItems.map((item) => existingItemToDraft(item, order.project_id !== null && !order.manual_delivery))
-          : [newDraftItem()]
+          : [newDraftItem()],
+        commonTaxRateBp ?? PURCHASE_ORDER_DEFAULT_TAX_RATE_BP
       );
       setExpectedRevision(order.edit_revision);
       setRevisionConflict(false);
@@ -200,7 +177,7 @@ export default function EditOrderPage() {
       setInitializedId(id);
     });
     return () => { canceled = true; };
-  }, [id, order, initialized, isOrderValidating, orderError, resetDeliveryDate, setFormError]);
+  }, [id, order, initialized, isOrderValidating, orderError, resetDeliveryDate, resetLines, setFormError]);
 
   const isDraft = order?.status === "draft";
   // TI-691: an order made from a material request is for its affaire and keeps the retained quote's supplier.
@@ -226,84 +203,7 @@ export default function EditOrderPage() {
 
   const selectedSupplier = suppliers.find(s => s.id === supplierId) ?? null;
 
-  const selectedSite: DeliverySiteData | null = useMemo(() => {
-    if (!deliverySiteId) return null;
-    const s = sites.find((x) => x.id === deliverySiteId);
-    if (!s) return null;
-    return {
-      id: s.id,
-      name: s.name,
-      project_code: s.project_code,
-      address: s.address,
-      postal_code: s.postal_code,
-      city: s.city,
-      contact_name: s.contact_name,
-      contact_phone: s.contact_phone,
-    };
-  }, [deliverySiteId, sites]);
-
-  function handleItemChange(key: string, field: string, value: string | number) {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.key !== key || item.checkoutCharge) return item;
-        const amount = item.lineKind !== "article";
-        if (field === "designation") return { ...item, designation: String(value) };
-        if (field === "quantity" && !amount) return { ...item, quantityInput: String(value) };
-        if (field === "unit" && !amount && !item.fromRequest && !(item.sourceLinked && item.originalUnit !== null)) return { ...item, unitInput: String(value) };
-        // A request line costs the retained quote's price: it is not typed again here.
-        if (field === "unitPriceEuros" && !item.fromRequest) return { ...item, unitPriceEuros: String(value) };
-        if (field === "taxRateInput") return { ...item, taxRateInput: String(value) };
-        return item;
-      })
-    );
-  }
-
-  function removeItem(itemKey: string) {
-    setItems((prev) => {
-      const next = prev.filter((i) => i.key !== itemKey || i.checkoutCharge);
-      return next.length === 0 ? [newDraftItem(newLineTaxRateBp)] : next;
-    });
-  }
-
-  function addItem() {
-    setItems((prev) => [...prev, newDraftItem(newLineTaxRateBp)]);
-  }
-
-  function addAmountItem(kind: PurchaseOrderAmountKind) {
-    setItems((prev) => [...prev, newAmountItem(kind, newLineTaxRateBp)]);
-  }
-
-  function applyTaxRate(taxRateBp: number) {
-    const taxRateInput = formatDecimalInput(taxRateBp / 100);
-    setNewLineTaxRateBp(taxRateBp);
-    setItems((prev) => prev.map((item) => item.checkoutCharge ? item : { ...item, taxRateInput }));
-  }
-
-  // Keep every row, including invalid input, until the user corrects or removes it.
-  const { computed, orderTotals, totalsError } = computeDraftOrder(items);
-
-  const documentItems: OrderItemData[] = items.map((item, index) => ({
-    key: item.key,
-    designation: item.designation,
-    reference: item.reference,
-    unitReadOnly: (item.sourceLinked && item.originalUnit !== null) || item.fromRequest,
-    priceReadOnly: item.fromRequest,
-    checkoutCharge: item.checkoutCharge,
-    pricePer: item.pricePer,
-    lineKind: item.lineKind,
-    origin: item.origin,
-    imputation: item.imputation,
-    quantity: computed[index].quantity ?? 0,
-    quantityInput: item.quantityInput,
-    unit: item.unitInput || null,
-    priceUnit: item.unitInput === item.originalUnit ? item.originalPriceUnit : item.unitInput.trim() || null,
-    unitPriceInput: item.unitPriceEuros,
-    unitPriceHtCents: computed[index].unitPriceCents ?? 0,
-    taxRateInput: item.taxRateInput,
-    taxRateBp: computed[index].taxRateBp ?? undefined,
-    lineTotalHtCents: computed[index].lineTotalHtCents,
-    validationError: computed[index].error,
-  }));
+  const selectedSite = sites.find((site) => site.id === deliverySiteId) ?? null;
 
   async function onSaveOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -341,21 +241,7 @@ export default function EditOrderPage() {
       return;
     }
 
-    // A request line goes back with its id, as quoted: the server keeps its request link, imputation and lot.
-    const cleanedItems = items.map((item, index) => ({
-      ...(item.id ? { id: item.id } : {}),
-      productId: item.productId,
-      reference: item.reference,
-      designation: item.designation.trim(),
-      quantity: computed[index].quantity!,
-      // Every stored line has a unit: shipping and discount are one lump sum.
-      unit: item.lineKind !== "article"
-        ? item.originalUnit ?? PURCHASE_ORDER_AMOUNT_LINE_UNIT
-        : item.unitInput === item.originalUnit ? item.originalUnit : item.unitInput.trim() || null,
-      taxRateBp: computed[index].taxRateBp!,
-      unitPriceCents: computed[index].unitPriceCents!,
-      ...(item.lineKind !== "article" ? { lineKind: item.lineKind } : {}),
-    }));
+    const cleanedItems = orderLines();
 
     if (cleanedItems.length === 0) {
       setFormError("Ajoutez au moins une ligne de commande.");
@@ -452,7 +338,7 @@ export default function EditOrderPage() {
                 supplierReadOnly={supplierReadOnly}
                 supplierReadOnlyNote={fromRequestOrder ? "Fournisseur du devis retenu pour la demande" : undefined}
                 onSupplierChange={setSupplierId}
-                supplierOptions={suppliers.map((s) => ({ id: s.id, name: s.name }))}
+                supplierOptions={suppliers}
                 deliveryEditor={delivery && <>
                   {!order?.project_id && <p className="mb-2 text-sm font-semibold">Frais généraux</p>}
                   <OrderDeliveryFields value={delivery} change={setDelivery} sites={sites} />
@@ -461,22 +347,18 @@ export default function EditOrderPage() {
                 deliverySiteId={deliverySiteId}
                 affaire={storedOrderAffaire(order?.estimate_projects)}
                 deliveryMode={deliveryMode}
-                onAmountLineAdd={order?.project_id ? addAmountItem : undefined}
+                onAmountLineAdd={order?.project_id ? lineActions.addAmountItem : undefined}
                 onDeliverySiteChange={setDeliverySiteId}
-                siteOptions={sites.map((s) => ({
-                  id: s.id,
-                  name: s.name,
-                  project_code: s.project_code,
-                }))}
+                siteOptions={sites}
                 expectedDeliveryDate={deliveryDate.documentValue}
                 onExpectedDeliveryDateChange={deliveryDate.onDocumentChange}
                 notes={notes}
                 onNotesChange={setNotes}
                 items={documentItems}
-                onItemChange={handleItemChange}
-                onItemRemove={removeItem}
-                onItemAdd={addItem}
-                onApplyTaxRate={applyTaxRate}
+                onItemChange={lineActions.handleItemChange}
+                onItemRemove={lineActions.removeItem}
+                onItemAdd={lineActions.addItem}
+                onApplyTaxRate={lineActions.applyTaxRate}
                 totalHtCents={orderTotals.totalHtCents}
                 totalTaxCents={orderTotals.totalTaxCents}
                 totalTtcCents={orderTotals.totalTtcCents}

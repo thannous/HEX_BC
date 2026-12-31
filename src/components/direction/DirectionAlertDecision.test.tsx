@@ -58,7 +58,7 @@ describe("an alert decided on the affaire's page", () => {
     await userEvent.click(within(point).getByRole("button", { name: "Fausse alerte" }));
     const note = within(point).getByRole("textbox", { name: "Note de décision" });
     expect(note).toHaveFocus();
-    const confirm = within(point).getByRole("button", { name: "Confirmer" });
+    const confirm = within(point).getByRole("button", { name: "Confirmer la fausse alerte" });
     expect(confirm).toBeDisabled();
     await userEvent.type(note, "   ");
     expect(confirm).toBeDisabled();
@@ -85,7 +85,7 @@ describe("an alert decided on the affaire's page", () => {
     updateStatus.mockRejectedValueOnce(new Error("refusé"));
     await userEvent.click(within(point).getByRole("button", { name: "Assumer" }));
     await userEvent.type(within(point).getByRole("textbox", { name: "Note de décision" }), "Hypothèse validée.");
-    await userEvent.click(within(point).getByRole("button", { name: "Confirmer" }));
+    await userEvent.click(within(point).getByRole("button", { name: "Confirmer l'hypothèse" }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith({ title: "Impossible de mettre à jour cette alerte." }));
     expect(within(point).getByRole("textbox", { name: "Note de décision" })).toBeVisible();
   });
@@ -107,14 +107,14 @@ describe("an alert decided on the affaire's page", () => {
     expect(within(point).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remettre à traiter", "Fausse alerte"]);
     await userEvent.click(within(point).getByRole("button", { name: "Fausse alerte" }));
     await userEvent.type(within(point).getByRole("textbox", { name: "Note de décision" }), "Gaines déjà au devis.");
-    await userEvent.click(within(point).getByRole("button", { name: "Confirmer" }));
+    await userEvent.click(within(point).getByRole("button", { name: "Confirmer la fausse alerte" }));
     expect(updateStatus).toHaveBeenLastCalledWith(expect.objectContaining({ status: "false_positive", reviewNote: "Gaines déjà au devis." }));
 
     cleanup();
     point = showOnHub({ ...ALERT, status: "false_positive" });
     expect(within(point).getAllByRole("button").map((button) => button.textContent)).toEqual(["Remettre à traiter", "Assumer"]);
     await userEvent.click(within(point).getByRole("button", { name: "Assumer" }));
-    expect(within(point).getByRole("button", { name: "Confirmer" })).toBeDisabled();
+    expect(within(point).getByRole("button", { name: "Confirmer l'hypothèse" })).toBeDisabled();
   });
 
   it("keeps the focus on the alert once its decision is saved and it comes back with its new moves", async () => {
@@ -122,7 +122,7 @@ describe("an alert decided on the affaire's page", () => {
     const point = () => within(screen.getByRole("list", { name: "Points à traiter" })).getByRole("listitem");
     await userEvent.click(within(point()).getByRole("button", { name: "Assumer" }));
     await userEvent.type(within(point()).getByRole("textbox", { name: "Note de décision" }), "Hypothèse validée.");
-    await userEvent.click(within(point()).getByRole("button", { name: "Confirmer" }));
+    await userEvent.click(within(point()).getByRole("button", { name: "Confirmer l'hypothèse" }));
     await waitFor(() => expect(within(point()).getByRole("button", { name: "Assumer" })).toHaveFocus());
 
     // The page reads the alert again: « Assumer » is gone, the focus stays on the alert's first control.
@@ -150,7 +150,7 @@ describe("the direction dashboard's banner", () => {
     render(<RiskAlertBanner alerts={[ALERT]} />);
     const banner = screen.getByRole("region", { name: "Alertes de portefeuille" });
     await userEvent.click(within(banner).getByRole("button", { name: "Assumer" }));
-    const confirm = within(banner).getByRole("button", { name: "Confirmer" });
+    const confirm = within(banner).getByRole("button", { name: "Confirmer l'hypothèse" });
     expect(confirm).toBeDisabled();
     await userEvent.type(within(banner).getByRole("textbox", { name: "Note de décision" }), "Hypothèse validée.");
     await userEvent.click(confirm);

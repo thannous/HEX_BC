@@ -1,4 +1,4 @@
-import type { SupabaseClient } from "@supabase/supabase-js";
+import { isAuthRetryableFetchError, type SupabaseClient } from "@supabase/supabase-js";
 
 import { affaireOwnerFilter, type AffaireAccessMode } from "@/lib/affaires/access-server";
 import { readActiveTenantMembership, type TenantRole } from "@/lib/auth/tenant-context";
@@ -10,8 +10,9 @@ import type {
   ValidImportFlowLine,
 } from "@/lib/affaires/import-flow";
 import { DEFAULT_TAX_RATE_BP } from "@/lib/estimates/constants";
-import { notFound } from "@/lib/http/api-error";
+import { notFound, unauthorized } from "@/lib/http/api-error";
 import type { EstimateV3PricingStatus } from "@/lib/estimates/engine-v3";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type Supabase = SupabaseClient<Database>;
 export type TenantMembershipRow = Pick<
@@ -107,6 +108,18 @@ export async function getCurrentMembershipOrThrow(
     tenant_id: membership.tenant_id,
     role: membership.role,
   };
+}
+
+/** The person and the company of an import or affaire creation action, asked before anything is read or written. */
+export async function readImportFlowContext() {
+  const supabase = await createSupabaseServerClient();
+  const { data: { user }, error } = await supabase.auth.getUser();
+  // Auth that did not answer is a fault to report, not a session the person has lost.
+  if (isAuthRetryableFetchError(error)) throw new Error("Auth did not answer.", { cause: error });
+  if (error || !user) throw unauthorized();
+
+  const membership = await getCurrentMembershipOrThrow(supabase, user.id);
+  return { supabase, userId: user.id, membership, isTenantAdmin: membership.role === "admin" };
 }
 
 export async function getImportOrThrow(input: {

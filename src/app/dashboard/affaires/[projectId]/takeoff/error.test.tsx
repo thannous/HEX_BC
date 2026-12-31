@@ -4,12 +4,12 @@ import { afterEach, expect, it, vi } from "vitest";
 import PlansError from "../plans/error";
 import TakeoffError from "./error";
 
-const display = vi.hoisted(() => vi.fn<(props: { retry: () => void }) => null>(() => null));
-vi.mock("@/components/layout/error-state", () => ({ RouteError: display }));
+const button = vi.hoisted(() => vi.fn<(props: { onClick: () => void }) => null>(() => null));
+vi.mock("@/components/ui/button", async (importOriginal) => ({ ...await importOriginal<object>(), Button: button }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  display.mockClear();
+  button.mockClear();
 });
 
 it.each([
@@ -24,7 +24,7 @@ it.each([
   renderToStaticMarkup(<Component error={Object.assign(new Error(), { name })} retry={retry} />);
   expect(reload).not.toHaveBeenCalled();
   expect(retry).not.toHaveBeenCalled();
-  display.mock.calls[0][0].retry();
+  button.mock.calls[0][0].onClick();
   expect(reload).toHaveBeenCalledTimes(name === "ChunkLoadError" ? 1 : 0);
   expect(retry).toHaveBeenCalledTimes(name === "ChunkLoadError" ? 0 : 1);
 });

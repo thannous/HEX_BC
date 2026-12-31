@@ -2,52 +2,17 @@
 
 import { useCallback } from "react";
 
-import { OpenQuoteError, type TextFileEncoding, type PastHeadings } from "@/lib/text/delimited";
+import type { ParsedFile, ParsedImportRow, ParseWorkerRequest, ParseWorkerResponse } from "@/lib/imports/parse-worker-messages";
+import { OpenQuoteError } from "@/lib/text/delimited";
 
-export type ParsedImportScalar = string | number | boolean | null;
-export type ParsedImportRow = Record<string, ParsedImportScalar>;
+export type { ParsedImportRow };
 export type ParserKind = "csv" | "xlsx";
-
-type ParseWorkerRequest = {
-  requestId: string;
-  buffer: ArrayBuffer;
-  headerRowNumber?: number | null;
-};
-
-type ParseWorkerSuccessResponse = {
-  requestId: string;
-  ok: true;
-  rows: ParsedImportRow[];
-  rowLineNumbers?: number[];
-  /** Of a CSV: the lines whose values may stand under another heading. */
-  pastHeadings?: PastHeadings;
-  detectedEncoding?: TextFileEncoding;
-  /** A workbook: the worksheet row where the table read starts. */
-  sheetFirstRow?: number | null;
-};
-
-type ParseWorkerErrorResponse = {
-  requestId: string;
-  ok: false;
-  error: string;
-  openQuoteRow?: number;
-};
-
-type ParseWorkerResponse = ParseWorkerSuccessResponse | ParseWorkerErrorResponse;
 
 type ParseFileOptions = {
   headerRowNumber?: number | null;
 };
 
-export type FileParseResult = {
-  mode: "worker";
-  parser: ParserKind;
-  rows: ParsedImportRow[];
-  rowLineNumbers?: number[];
-  pastHeadings?: PastHeadings;
-  detectedEncoding?: TextFileEncoding;
-  sheetFirstRow?: number | null;
-};
+export type FileParseResult = { mode: "worker"; parser: ParserKind } & ParsedFile;
 
 const CSV_EXTENSIONS = new Set(["csv"]);
 const XLSX_EXTENSIONS = new Set(["xlsx", "xls"]);
@@ -99,13 +64,7 @@ function runWorkerParser(
   parser: ParserKind,
   buffer: ArrayBuffer,
   options?: ParseFileOptions
-): Promise<{
-  rows: ParsedImportRow[];
-  rowLineNumbers?: number[];
-  pastHeadings?: PastHeadings;
-  detectedEncoding?: TextFileEncoding;
-  sheetFirstRow?: number | null;
-}> {
+): Promise<ParsedFile> {
   return new Promise((resolve, reject) => {
     const worker = createParserWorker(parser);
     const requestId = buildRequestId();
@@ -131,13 +90,7 @@ function runWorkerParser(
       cleanup();
 
       if (response.ok) {
-        resolve({
-          rows: response.rows,
-          rowLineNumbers: response.rowLineNumbers,
-          pastHeadings: response.pastHeadings,
-          detectedEncoding: response.detectedEncoding,
-          sheetFirstRow: response.sheetFirstRow ?? null,
-        });
+        resolve(response);
         return;
       }
 
@@ -175,7 +128,7 @@ export function useFileParser() {
       }
 
       const buffer = await file.arrayBuffer();
-      const { rows, rowLineNumbers, pastHeadings, detectedEncoding, sheetFirstRow } = await runWorkerParser(
+      const { rows, rowLineNumbers, pastHeadings, detectedEncoding, sheetFirstRow = null } = await runWorkerParser(
         parser,
         buffer,
         options
@@ -188,7 +141,7 @@ export function useFileParser() {
         rowLineNumbers,
         pastHeadings,
         detectedEncoding,
-        sheetFirstRow: parser === "xlsx" ? sheetFirstRow ?? null : null,
+        sheetFirstRow,
       };
     },
     []

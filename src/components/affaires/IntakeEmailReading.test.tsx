@@ -115,3 +115,12 @@ it("opens saved findings without rerunning the analysis", async () => {
   expect(screen.getByText("Prestations : « Pose en juin »")).toBeVisible();
   expect(fetchFile).toHaveBeenCalledOnce();
 });
+
+it("shows the accents of an attachment saved by a French Excel", async () => {
+  const table = "Désignation;Qté\r\nTé cuivre;4";
+  fetchFile.mockResolvedValueOnce(new Response(mail.replace("Content-Type: text/plain\r\n\r\nPlanning fictif",
+    "Content-Type: text/csv\r\nContent-Transfer-Encoding: base64\r\n\r\n" + Buffer.from(table, "latin1").toString("base64"))));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: /Consulter planning.txt/ }));
+  expect(screen.getByText(/Désignation;Qté/)).toHaveTextContent("Té cuivre;4");
+});

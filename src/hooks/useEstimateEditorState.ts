@@ -41,7 +41,6 @@ import type {
   PriceProposalDialogProps,
   PriceReuseDialogProps,
   SupplierPreselectionDialogProps,
-  VersionZeroDraftDialogProps,
 } from "@/hooks/estimate-editor-view-props";
 import { useUserContext } from "@/lib/auth/user-context";
 import { useEstimateEditorExportController } from "@/hooks/useEstimateEditorExportController";
@@ -49,10 +48,7 @@ import { estimateEditorAutoSaveStatusClassName } from "@/hooks/estimate-editor-a
 import { buildEstimateEditorTableVirtualization } from "@/hooks/estimate-editor-virtualization-runtime";
 import { type EstimateEditorActivityController } from "@/hooks/useEstimateEditorActivityController";
 import { useEstimateEditorAiDialogsController } from "@/hooks/useEstimateEditorAiDialogsController";
-import {
-  resolveEstimateEditorAutoOpenDialogs,
-  useEstimateEditorAiImportCoordinator,
-} from "@/hooks/useEstimateEditorAiImportCoordinator";
+import { useEstimateEditorAiImportCoordinator } from "@/hooks/useEstimateEditorAiImportCoordinator";
 import { useEstimateEditorBulkController } from "@/hooks/useEstimateEditorBulkController";
 import { useTrackedGestures, type EstimateEditorHistoryController } from "@/hooks/useEstimateEditorHistoryController";
 import { useEstimateEditorImportController } from "@/hooks/useEstimateEditorImportController";
@@ -126,7 +122,6 @@ import { fetchEstimateEditorData } from "@/lib/estimates/editor-read-client";
 import type { EstimateBatchOperationResult } from "@/lib/estimates/batch-contracts";
 import type {
   EstimateEditorData,
-  VersionZeroDraftSummary,
 } from "@/lib/estimates/editor-read-contracts";
 import type {
   SuggestionLearningState as SuggestionLearningClientState,
@@ -185,7 +180,6 @@ export type EstimateEditorStateModel = {
         priceProposalDialogProps: PriceProposalDialogProps | null;
         estimateStructureDraftDialogProps: EstimateStructureDraftDialogProps | null;
         generatedOuvrageDialogProps: GeneratedOuvrageDialogProps | null;
-        versionZeroDraftDialogProps: VersionZeroDraftDialogProps | null;
         sendGatingDialogProps: EstimateSendGatingDialogProps;
         /** A line's change as the editor writes it (TI-746): its simulation first, then the same patch, undone by Ctrl+Z. */
         linePatch: Pick<ReturnType<typeof useEstimateEditorItemsController>["actions"], "patchItem" | "previewItemPatch">;
@@ -195,7 +189,6 @@ export type EstimateEditorStateModel = {
 export function useEstimateEditorState({
   versionId,
   focusItemId = null,
-  autoOpenVersionZero = false,
   autoOpenStructureDraft = false,
   autoOpenSettingsSection = null,
   historyController,
@@ -204,7 +197,6 @@ export function useEstimateEditorState({
 }: {
   versionId: string;
   focusItemId?: string | null;
-  autoOpenVersionZero?: boolean;
   autoOpenStructureDraft?: boolean;
   autoOpenSettingsSection?: SettingsSection | null;
   historyController: EstimateEditorHistoryController;
@@ -218,13 +210,6 @@ export function useEstimateEditorState({
 }): EstimateEditorStateModel {
   const router = useRouter();
   const resolvedVersionId = normalizeEstimateEditorIdentity(versionId)!;
-  const {
-    autoOpenVersionZero: shouldAutoOpenVersionZero,
-    autoOpenStructureDraft: shouldAutoOpenStructureDraft,
-  } = resolveEstimateEditorAutoOpenDialogs({
-    autoOpenVersionZero,
-    autoOpenStructureDraft,
-  });
   const { profile } = useUserContext();
   const readActorId = normalizeEstimateEditorIdentity(profile?.id ?? null);
   const readTenantId = normalizeEstimateEditorIdentity(profile?.tenant_id ?? null);
@@ -309,13 +294,6 @@ export function useEstimateEditorState({
   const activeRouteVersionIdRef = useRef(resolvedVersionId);
   const activeReadTenantRef = useRef(readTenantId);
   const persistedTotalsRef = useRef<EstimateTotals | null>(null);
-  const hydrateAiVersionZeroSummaryRef = useRef<
-    (
-      targetVersionId: string,
-      summary: VersionZeroDraftSummary | null,
-      options?: { autoOpen?: boolean }
-    ) => void
-  >(() => undefined);
 
   useLayoutEffect(() => {
     activeRouteVersionIdRef.current = resolvedVersionId;
@@ -562,7 +540,6 @@ export function useEstimateEditorState({
     tenantId: readTenantId,
     reloadToken: reloadNonce,
     isLaborSplitEnabled,
-    autoOpenVersionZero: shouldAutoOpenVersionZero,
     handlers: {
       getCurrentVersion: () => versionRef.current,
       isRecoveryRequired: isReadRecoveryRequired,
@@ -572,9 +549,6 @@ export function useEstimateEditorState({
         const versionRow = data.version;
         foProvisionsRef.current = foProvisionsBySupplyType(data.supplyTypes);
         editorDocument.acceptRead(prepared, deriveBufferedItem);
-        hydrateAiVersionZeroSummaryRef.current(versionRow.id, data.versionZeroSummary, {
-          autoOpen: shouldAutoOpenVersionZero,
-        });
         setSuggestionsHydration({ versionId: versionRow.id, rules: data.suggestionRules, learning });
         clearConflictState();
         prepared.normalizationUpdates.forEach(({ id, updates }) => enqueueBufferedItemUpdate(id, updates));
@@ -1000,7 +974,7 @@ export function useEstimateEditorState({
     document: editorDocument,
     routeVersionId: resolvedVersionId,
     activeVersion: version,
-    autoOpenStructureDraft: shouldAutoOpenStructureDraft,
+    autoOpenStructureDraft,
     isMutationBlocked,
     mutationBlockedMessage,
     getVersionSnapshot,
@@ -1054,17 +1028,6 @@ export function useEstimateEditorState({
   const isImportDpgfSourceDisabled =
     isImportControllerDpgfSourceDisabled || isSaveBlocked || isExporting;
 
-  const refreshAiVersionZeroSummary = useCallback(
-    async (targetVersionId: string) => {
-      const refreshed = await fetchEstimateEditorData(targetVersionId);
-      if (refreshed.version.id !== targetVersionId) {
-        throw new Error("Résumé V0 incohérent avec la version active.");
-      }
-      return refreshed.versionZeroSummary ?? null;
-    },
-    []
-  );
-
   const refreshAfterAiMutation = useCallback(
     async (targetVersionId: string) => {
       const scope = editorDocument.captureScope();
@@ -1084,19 +1047,13 @@ export function useEstimateEditorState({
 
   const aiDialogActionsRef = useRef<{
     openGeneratedOuvrageDialog: () => boolean;
-    openVersionZeroDialog: () => boolean;
     dismissDialogs: () => void;
   }>({
     openGeneratedOuvrageDialog: () => false,
-    openVersionZeroDialog: () => false,
     dismissDialogs: () => undefined,
   });
   const openGeneratedOuvrageDialogFromRef = useCallback(
     () => aiDialogActionsRef.current.openGeneratedOuvrageDialog(),
-    []
-  );
-  const openVersionZeroDialogFromRef = useCallback(
-    () => aiDialogActionsRef.current.openVersionZeroDialog(),
     []
   );
   const dismissAiDialogsFromRef = useCallback(
@@ -1106,11 +1063,8 @@ export function useEstimateEditorState({
 
   const aiImportCoordinator = useEstimateEditorAiImportCoordinator({
     routeVersionId: resolvedVersionId,
-    autoOpenVersionZero: shouldAutoOpenVersionZero,
-    autoOpenStructureDraft: shouldAutoOpenStructureDraft,
     ensureGroupedActionCanProceed,
     openGeneratedOuvrageDialog: openGeneratedOuvrageDialogFromRef,
-    openVersionZeroDialog: openVersionZeroDialogFromRef,
     dismissAiDialogs: dismissAiDialogsFromRef,
     openImportFromEstimateDialog: openImportFromEstimateDialogAction,
     closeImportFromEstimateDialog,
@@ -1125,7 +1079,6 @@ export function useEstimateEditorState({
   const {
     invalidateAfterAiMutation,
     openGeneratedOuvrageDialog: handleOpenGeneratedOuvrageDialog,
-    openVersionZeroDialog: handleOpenVersionZeroDialog,
     openImportFromEstimateDialog: handleOpenImportFromEstimateDialog,
     openEstimateStructureDraftDialog:
       handleOpenEstimateStructureDraftDialog,
@@ -1142,7 +1095,6 @@ export function useEstimateEditorState({
     ensureMutationCanProceed: ensureGroupedActionCanProceed,
     reportError: setActionError,
     resolveErrorMessage: resolveEstimateCreationError,
-    refreshVersionZeroSummary: refreshAiVersionZeroSummary,
     invalidateAfterMutation: invalidateAfterAiMutation,
   });
   const {
@@ -1150,17 +1102,12 @@ export function useEstimateEditorState({
   } = aiDialogsController.state;
   const {
     openGeneratedOuvrageDialog,
-    openVersionZeroDialog,
     dismissDialogs: dismissAiDialogs,
-    hydrateVersionZeroSummary: hydrateAiVersionZeroSummary,
     highlightItems: highlightAiMutationItems,
   } = aiDialogsController.actions;
   const {
     existingSections: existingAiSections,
     generatedOuvrageDialogProps,
-    versionZeroDraftDialogProps,
-    versionZeroActionLabel,
-    isVersionZeroActionDisabled,
   } = aiDialogsController.meta;
 
   // The line the editor is opened on is highlighted once its version is shown (the scroll above waits for its row).
@@ -1169,24 +1116,15 @@ export function useEstimateEditorState({
   useLayoutEffect(() => {
     aiDialogActionsRef.current = {
       openGeneratedOuvrageDialog,
-      openVersionZeroDialog,
       dismissDialogs: dismissAiDialogs,
     };
-    hydrateAiVersionZeroSummaryRef.current = hydrateAiVersionZeroSummary;
     return () => {
       aiDialogActionsRef.current = {
         openGeneratedOuvrageDialog: () => false,
-        openVersionZeroDialog: () => false,
         dismissDialogs: () => undefined,
       };
-      hydrateAiVersionZeroSummaryRef.current = () => undefined;
     };
-  }, [
-    dismissAiDialogs,
-    hydrateAiVersionZeroSummary,
-    openGeneratedOuvrageDialog,
-    openVersionZeroDialog,
-  ]);
+  }, [dismissAiDialogs, openGeneratedOuvrageDialog]);
 
   const suggestionsController = useEstimateEditorSuggestionsController({
     ...editorMutationInput,
@@ -1800,9 +1738,6 @@ export function useEstimateEditorState({
             onExportBdc: () => void handleExportBdc(),
             onImportDpgfSource: () => void handleImportDpgfSource(),
             showImportDpgfSource: hasLinkedDpgfSource || isLoadingLinkedDpgfSource,
-            onOpenVersionZeroDialog: handleOpenVersionZeroDialog,
-            versionZeroActionLabel,
-            isVersionZeroActionDisabled,
             // Excel et DPGF : GET …/export, ouvert à une v3 par 2.7 (v3-export.ts). CSV et BDC V1.1 d'une v3 : même route,
             // ouverts par 2.7b (D-a ; v3-csv-export.ts, branche v3 de bdc-export.ts) ; le drapeau CSV suit alors le streaming.
             isExcelExportDisabled: isStreamingExportDisabled,
@@ -1838,7 +1773,6 @@ export function useEstimateEditorState({
       handleExportExcel,
       handleImportDpgfSource,
       handleOpenSettingsDrawer,
-      handleOpenVersionZeroDialog,
       handleSaveSettings,
       handleStatusChange,
       hasLinkedDpgfSource,
@@ -1856,7 +1790,6 @@ export function useEstimateEditorState({
       isSavingSettings,
       isStatusActionsDisabled,
       isStreamingExportDisabled,
-      isVersionZeroActionDisabled,
       lastSavedAt,
       projectName,
       reconcileEditorData,
@@ -1865,7 +1798,6 @@ export function useEstimateEditorState({
       setAutoSaveEnabled,
       version,
       versionId,
-      versionZeroActionLabel,
     ]
   );
 
@@ -2301,7 +2233,6 @@ export function useEstimateEditorState({
       priceProposalDialogProps,
       estimateStructureDraftDialogProps,
       generatedOuvrageDialogProps,
-      versionZeroDraftDialogProps,
       sendGatingDialogProps,
       linePatch: { patchItem: handlePatchItem, previewItemPatch },
     },

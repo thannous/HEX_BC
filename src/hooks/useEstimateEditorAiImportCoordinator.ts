@@ -2,20 +2,10 @@
 
 import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 
-import type { EstimateEditorAiMutationSource } from "@/hooks/useEstimateEditorAiDialogsController";
-
-type AiMutationInput = {
-  versionId: string;
-  source: EstimateEditorAiMutationSource;
-};
-
 type EstimateEditorAiImportCoordinatorInput<TRefreshResult> = {
   routeVersionId: string;
-  autoOpenVersionZero: boolean;
-  autoOpenStructureDraft: boolean;
   ensureGroupedActionCanProceed: (actionLabel: string) => Promise<boolean>;
   openGeneratedOuvrageDialog: () => boolean;
-  openVersionZeroDialog: () => boolean;
   dismissAiDialogs: () => void;
   openImportFromEstimateDialog: () => boolean;
   closeImportFromEstimateDialog: () => void;
@@ -26,27 +16,10 @@ type EstimateEditorAiImportCoordinatorInput<TRefreshResult> = {
   applyAiMutationRefresh: (result: TRefreshResult) => void;
 };
 
-export function resolveEstimateEditorAutoOpenDialogs({
-  autoOpenVersionZero,
-  autoOpenStructureDraft,
-}: {
-  autoOpenVersionZero: boolean;
-  autoOpenStructureDraft: boolean;
-}) {
-  return {
-    autoOpenVersionZero,
-    autoOpenStructureDraft:
-      autoOpenStructureDraft && !autoOpenVersionZero,
-  };
-}
-
 export function useEstimateEditorAiImportCoordinator<TRefreshResult>({
   routeVersionId,
-  autoOpenVersionZero,
-  autoOpenStructureDraft,
   ensureGroupedActionCanProceed,
   openGeneratedOuvrageDialog,
-  openVersionZeroDialog,
   dismissAiDialogs,
   openImportFromEstimateDialog,
   closeImportFromEstimateDialog,
@@ -71,7 +44,7 @@ export function useEstimateEditorAiImportCoordinator<TRefreshResult>({
   }, [routeVersionId]);
 
   const invalidateAfterAiMutation = useCallback(
-    async ({ versionId }: AiMutationInput) => {
+    async (versionId: string) => {
       if (activeRouteVersionIdRef.current !== versionId) return;
 
       const routeGeneration = routeGenerationRef.current;
@@ -96,37 +69,21 @@ export function useEstimateEditorAiImportCoordinator<TRefreshResult>({
     [applyAiMutationRefresh, refreshAfterAiMutation]
   );
 
-  const openAiDialog = useCallback(
-    async (actionLabel: string, openDialog: () => boolean) => {
-      if (!(await ensureGroupedActionCanProceed(actionLabel))) return false;
-      if (!openDialog()) return false;
+  const handleOpenGeneratedOuvrageDialog = useCallback(async () => {
+    if (!(await ensureGroupedActionCanProceed("ouvrir la generation d'ouvrages"))) return false;
+    if (!openGeneratedOuvrageDialog()) return false;
 
-      closeImportFromEstimateDialog();
-      closeEstimateStructureDraftDialog();
-      clearImportSummary();
-      return true;
-    },
-    [
-      clearImportSummary,
-      closeEstimateStructureDraftDialog,
-      closeImportFromEstimateDialog,
-      ensureGroupedActionCanProceed,
-    ]
-  );
-
-  const handleOpenGeneratedOuvrageDialog = useCallback(
-    () =>
-      openAiDialog(
-        "ouvrir la generation d'ouvrages",
-        openGeneratedOuvrageDialog
-      ),
-    [openAiDialog, openGeneratedOuvrageDialog]
-  );
-
-  const handleOpenVersionZeroDialog = useCallback(
-    () => openAiDialog("ouvrir le brouillon IA", openVersionZeroDialog),
-    [openAiDialog, openVersionZeroDialog]
-  );
+    closeImportFromEstimateDialog();
+    closeEstimateStructureDraftDialog();
+    clearImportSummary();
+    return true;
+  }, [
+    clearImportSummary,
+    closeEstimateStructureDraftDialog,
+    closeImportFromEstimateDialog,
+    ensureGroupedActionCanProceed,
+    openGeneratedOuvrageDialog,
+  ]);
 
   const handleOpenImportFromEstimateDialog = useCallback(() => {
     const didOpen = openImportFromEstimateDialog();
@@ -140,16 +97,10 @@ export function useEstimateEditorAiImportCoordinator<TRefreshResult>({
     return didOpen;
   }, [dismissAiDialogs, openEstimateStructureDraftDialog]);
 
-  const autoOpen = resolveEstimateEditorAutoOpenDialogs({
-    autoOpenVersionZero,
-    autoOpenStructureDraft,
-  });
-
   const actions = useMemo(
     () => ({
       invalidateAfterAiMutation,
       openGeneratedOuvrageDialog: handleOpenGeneratedOuvrageDialog,
-      openVersionZeroDialog: handleOpenVersionZeroDialog,
       openImportFromEstimateDialog: handleOpenImportFromEstimateDialog,
       openEstimateStructureDraftDialog:
         handleOpenEstimateStructureDraftDialog,
@@ -158,10 +109,9 @@ export function useEstimateEditorAiImportCoordinator<TRefreshResult>({
       handleOpenEstimateStructureDraftDialog,
       handleOpenGeneratedOuvrageDialog,
       handleOpenImportFromEstimateDialog,
-      handleOpenVersionZeroDialog,
       invalidateAfterAiMutation,
     ]
   );
 
-  return { actions, meta: autoOpen };
+  return { actions };
 }

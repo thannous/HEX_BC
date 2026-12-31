@@ -1,9 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  useEstimateEditorAiImportCoordinator,
-} from "@/hooks/useEstimateEditorAiImportCoordinator";
+import { useEstimateEditorAiImportCoordinator } from "@/hooks/useEstimateEditorAiImportCoordinator";
 
 function createDeferred<T>() {
   let resolve!: (value: T | PromiseLike<T>) => void;
@@ -23,11 +21,8 @@ type RefreshResult = {
 function createInput(overrides: Record<string, unknown> = {}) {
   return {
     routeVersionId: "version-a",
-    autoOpenVersionZero: false,
-    autoOpenStructureDraft: false,
     ensureGroupedActionCanProceed: vi.fn().mockResolvedValue(true),
     openGeneratedOuvrageDialog: vi.fn(() => true),
-    openVersionZeroDialog: vi.fn(() => true),
     dismissAiDialogs: vi.fn(),
     openImportFromEstimateDialog: vi.fn(() => true),
     closeImportFromEstimateDialog: vi.fn(),
@@ -57,10 +52,10 @@ describe("useEstimateEditorAiImportCoordinator dialog exclusivity", () => {
     );
 
     await act(async () => {
-      await result.current.actions.openVersionZeroDialog();
+      await result.current.actions.openGeneratedOuvrageDialog();
     });
 
-    expect(input.openVersionZeroDialog).not.toHaveBeenCalled();
+    expect(input.openGeneratedOuvrageDialog).not.toHaveBeenCalled();
     expect(input.clearImportSummary).not.toHaveBeenCalled();
   });
 });
@@ -78,10 +73,7 @@ describe("useEstimateEditorAiImportCoordinator invalidation scope", () => {
 
     let stalePromise!: Promise<void>;
     act(() => {
-      stalePromise = result.current.actions.invalidateAfterAiMutation({
-        versionId: "version-a",
-        source: "generated-ouvrage",
-      });
+      stalePromise = result.current.actions.invalidateAfterAiMutation("version-a");
     });
 
     rerender({ ...input, routeVersionId: "version-b" });
@@ -114,14 +106,8 @@ describe("useEstimateEditorAiImportCoordinator invalidation scope", () => {
     let firstPromise!: Promise<void>;
     let secondPromise!: Promise<void>;
     act(() => {
-      firstPromise = result.current.actions.invalidateAfterAiMutation({
-        versionId: "version-a",
-        source: "generated-ouvrage",
-      });
-      secondPromise = result.current.actions.invalidateAfterAiMutation({
-        versionId: "version-a",
-        source: "version-zero",
-      });
+      firstPromise = result.current.actions.invalidateAfterAiMutation("version-a");
+      secondPromise = result.current.actions.invalidateAfterAiMutation("version-a");
     });
 
     const latest = {

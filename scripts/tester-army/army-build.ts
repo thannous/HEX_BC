@@ -11,7 +11,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { assertLoopbackSupabaseUrl, withBareLocalStack } from "../../src/test/local-supabase-ci";
+import { withBareLocalStack } from "../../src/test/local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "../../src/test/local-supabase-status";
 import { createLocalCiEnvironment } from "../../src/test/supabase-cli";
 import { ARMY_DEFAULT_APP_PORT, armyApplicationEnvironment, armyBuildStackOptions } from "./application-environment";
 import { assertInstalledDependencies } from "./installed-dependencies.mjs";

@@ -49,7 +49,6 @@ import type {
   PlanFileCreateResponse as SharedPlanFileCreateResponse,
   PlanFileDeleteResponse as SharedPlanFileDeleteResponse,
   PlanFilesListResponse as SharedPlanFilesListResponse,
-  PlanSetDeleteResponse as SharedPlanSetDeleteResponse,
   PlanSetListItem as SharedPlanSetListItem,
   PlanSetMutationResponse as SharedPlanSetMutationResponse,
   PlanSetsListResponse as SharedPlanSetsListResponse,
@@ -133,7 +132,6 @@ export type PlanSetListItem = SharedPlanSetListItem;
 export type PlanSetsListResponse = SharedPlanSetsListResponse;
 export type PlanFilesListResponse = SharedPlanFilesListResponse;
 export type PlanSetMutationResponse = SharedPlanSetMutationResponse;
-export type PlanSetDeleteResponse = SharedPlanSetDeleteResponse;
 export type PlanFileCreateResponse = SharedPlanFileCreateResponse;
 export type PlanFileDeleteResponse = SharedPlanFileDeleteResponse;
 export type TakeoffDpgfComparisonResponse = SharedTakeoffDpgfComparisonResponse;
@@ -537,16 +535,6 @@ export async function createPlanSet(
     "Impossible de créer le jeu de plans."
   );
   return { ...response.plan_set, file_count: response.plan_set.file_count ?? 0, total_size_bytes: response.plan_set.total_size_bytes ?? 0 };
-}
-
-export async function deletePlanSet(
-  setId: string
-): Promise<PlanSetDeleteResponse> {
-  return requestTakeoffJson<PlanSetDeleteResponse>(
-    `/api/takeoff/plan-sets/${encodeURIComponent(setId)}`,
-    { method: "DELETE" },
-    "Impossible de supprimer le jeu de plans."
-  );
 }
 
 export async function fetchPlanFiles(

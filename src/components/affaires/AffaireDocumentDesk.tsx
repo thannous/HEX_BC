@@ -54,6 +54,7 @@ import {
   classificationChoice,
   categoryPurpose,
   isDocumentUse,
+  isManuallyClassified,
   proposedCategory,
   dossierLabels,
   savedCategory,
@@ -159,8 +160,8 @@ const stateTones: Record<keyof typeof stateLabels, BadgeProps["variant"]> = {
 const PAGE_SIZE = 30;
 
 function coverCandidate(document: DossierDocument) {
-  return dossierDocumentState(document) === "review" && !document.manuallyOverriddenAt &&
-    document.classificationSource !== "manual" && canBeCommercialQuote(document.detectedCategory);
+  return dossierDocumentState(document) === "review" && !isManuallyClassified(document) &&
+    canBeCommercialQuote(document.detectedCategory);
 }
 
 function coverKey(document: DossierDocument) {
@@ -431,6 +432,13 @@ function DeskContents({
       prior.includes(id) ? prior.filter((item) => item !== id) : [...prior, id],
     );
   }
+  function forgetDrafts(ids: ReadonlySet<string>) {
+    const others = <T,>(drafts: Record<string, T>) =>
+      Object.fromEntries(Object.entries(drafts).filter(([id]) => !ids.has(id)));
+    setSelection(prior => prior.filter(id => !ids.has(id)));
+    setDrafts(others);
+    setViewDrafts(others);
+  }
   async function classify(
     items: DossierDocument[],
     choice?: string,
@@ -459,14 +467,8 @@ function DeskContents({
         setPage(Math.floor(documents.indexOf(editable[accepted]) / PAGE_SIZE));
         setActiveId(editable[accepted].documentId);
       }
-      setSelection((prior) => prior.filter((id) => !successful.includes(id)));
+      forgetDrafts(new Set(successful));
       setBulkCategory("");
-      setDrafts((prior) =>
-        Object.fromEntries(
-          Object.entries(prior).filter(([id]) => !successful.includes(id)),
-        ),
-      );
-      setViewDrafts(prior => Object.fromEntries(Object.entries(prior).filter(([id]) => !successful.includes(id))));
       setFailures(failed);
       if (successful.length)
         setMessage(
@@ -575,14 +577,7 @@ function DeskContents({
         documentIds: eligible.map(item => item.documentId),
         firstAnalysisIds: eligible.filter(item => item.classificationStatus === "awaiting_launch").map(item => item.documentId),
       });
-      const analyzed = new Set(result.analyzedDocumentIds ?? []);
-      setViewDrafts(prior => Object.fromEntries(Object.entries(prior).filter(([id]) => !analyzed.has(id))));
-      setDrafts(prior => {
-        const next = { ...prior };
-        for (const id of analyzed) delete next[id];
-        return next;
-      });
-      setSelection(prior => prior.filter(id => !analyzed.has(id)));
+      forgetDrafts(new Set(result.analyzedDocumentIds ?? []));
       setFailures(result.failures);
       setMessage(result.message);
       if (result.batchId) setBatch({ id: result.batchId });
@@ -822,7 +817,7 @@ function DeskContents({
                 {embedded && selectedDocuments.length > 0 ? "Valider" : actions.length > 1 ? `Valider les ${actions.length} classements` : "Valider le classement"}
               </Button>
               {selectedDocuments.length > 0 && <>
-                <DossierDownloadButton compact shortLabel={embedded} projectId={projectId} pieces={selectedDocuments} disabled={busy} />
+                <DossierDownloadButton shortLabel={embedded} projectId={projectId} pieces={selectedDocuments} disabled={busy} />
                 <Button type="button" variant="outline" size="sm" className={embedded ? "dossier-retry" : undefined}
                   disabled={busy || selectedAnalyzableDocuments.length === 0}
                   title={canRelaunchSelection ? "Réanalyser avec les réglages IA de Mon profil" : "Vérifier les réglages avant de lancer"}
@@ -1068,7 +1063,7 @@ function DeskContents({
                               <span>{hint === "nomenclature" ? "Nomenclature p. 1" : "Titre p. 1"}</span></>
                             : changed
                               ? !drafts[document.documentId] && suggestedCategory(document) ? isDocumentUse(category) ? "Proposition" : "Nom du fichier" : "À enregistrer"
-                              : (state === "valid" || state === "processing") && (document.classificationSource === "manual" || document.manuallyOverriddenAt)
+                              : (state === "valid" || state === "processing") && isManuallyClassified(document)
                                 ? "Classé à la main" : stateLabels[state]}
                           </Badge>
                         </Button>

@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createClient } from "@supabase/supabase-js";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 // The statement timeouts of the Data API on a real PostgREST, after the migrations
 // (supabase/migrations/20261201083015_postgrest_schema_cache_load_timeout.sql). Inside a request, current_setting gives

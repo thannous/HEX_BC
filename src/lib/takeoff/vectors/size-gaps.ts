@@ -2,8 +2,8 @@ import { orientation, orientationGap, type Point, type Segment, type SegmentInde
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
 import { besideName, type ClosedBeside } from "@/lib/takeoff/vectors/pipe-names";
-import { pensOfRun, provenPens } from "@/lib/takeoff/vectors/label-pens";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import { pensOfRun, provenPens, strokesBeside } from "@/lib/takeoff/vectors/label-pens";
+import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 
@@ -26,8 +26,8 @@ const ends = ({ x0, y0, x1, y1 }: Segment): [Point, Point] => [{ x: x0, y: y0 },
 const away = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
 /** Whether two joined runs are drawn in two pens the page writes its labels in, and neither goes straight on from the other. */
-export function inOtherPens(model: PageModel, runs: readonly Run[], segments: readonly Segment[], labels: readonly LabelBlock[]): (one: number, other: number) => boolean {
-  const proven = provenPens(model, labels.filter(({ label }) => label.network !== null));
+export function inOtherPens(model: PageModel, runs: readonly Run[], segments: readonly Segment[], labels: readonly LabelBlock[], allStrokes: PageStrokes): (one: number, other: number) => boolean {
+  const proven = provenPens(model, labels.filter(({ label }) => label.network !== null), strokesBeside(model, allStrokes()));
   if (proven.size < 2) return () => false;
   const pens = runs.map((run) => [...pensOfRun(run, (style) => model.extraction.groups[style].color)].filter((color) => proven.has(color)));
   return (one, other) => pens[one].length > 0 && pens[other].length > 0 && !pens[one].some((pen) => pens[other].includes(pen))

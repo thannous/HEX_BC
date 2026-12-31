@@ -9,7 +9,6 @@ import {
   freshEstimateDocumentV3Settings as freshState,
   hasDirtyEstimateDocumentV3SettingsText as hasDirtyText,
   readEstimateDocumentV3SettingsBaseline as readBaseline,
-  resyncEstimateDocumentV3Settings as resyncState,
   sameEstimateDocumentV3SettingsDraft as sameDraft,
   type EstimateDocumentV3SettingsState as EditorState,
   type EstimateV3MarginTierHint,
@@ -57,9 +56,9 @@ import {
  */
 export * from "@/lib/estimates/v3-settings-payload";
 
-export type UseEstimateV3SettingsInput = {
-  /** Shared document owner; omitted only by standalone consumers. */
-  document?: EstimateEditorDocument;
+type UseEstimateV3SettingsInput = {
+  /** Owner of the settings state: this hook keeps no second saved version or draft. */
+  document: EstimateEditorDocument;
   /** Ligne de version de l'éditeur (`calc_engine_version` obligatoire, colonnes de réglages et montants figés). */
   version: (FrozenEstimateV3Version & EstimateAmountsSourceVersion & { id: string }) | null | undefined;
   /** Lignes courantes de l'éditeur (sections ignorées). */
@@ -198,26 +197,11 @@ function decisionFor(state: EditorState, request: EstimateV3TaxPropagationReques
 export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): EstimateV3SettingsController | null {
   const baseline = useMemo(() => readBaseline(input.version), [input.version]);
   const document = input.document;
-  // The connected hook stores no second saved/draft: the document publishes the
-  // same typed v3 state used by all read and save transitions.
-  const [standaloneState, setStandaloneState] = useState<EditorState | null>(() =>
-    document ? null : freshState(baseline));
-  const subscribe = useCallback((notify: () => void) => document?.subscribe(notify) ?? (() => undefined), [document]);
-  const getDocumentState = useCallback(() => document?.getV3Settings() ?? null, [document]);
-  const documentState = useSyncExternalStore(subscribe, getDocumentState, getDocumentState);
-  const documentGeneration = document?.getSnapshot().generation;
-  const documentScope = useMemo(() => document && documentGeneration !== undefined
-    ? { ...document.captureScope(), generation: documentGeneration }
-    : undefined, [document, documentGeneration]);
-  let current = documentState ?? standaloneState ?? freshState(baseline);
-  if (!document && (current.baselineKey ?? null) !== (baseline.active ? baseline.key : null)) {
-    // Standalone use keeps the same reconciliation policy as the document.
-    current = resyncState(current, baseline);
-    setStandaloneState(current);
-  }
-  // Valeurs les plus récentes pour les appels impératifs (sauvegarde appelée dans le même tour).
-  const stateRef = useRef(current);
-  stateRef.current = current;
+  const { getV3Settings } = document;
+  const current = useSyncExternalStore(document.subscribe, getV3Settings, getV3Settings);
+  const documentGeneration = document.getSnapshot().generation;
+  const documentScope = useMemo(
+    () => ({ ...document.captureScope(), generation: documentGeneration }), [document, documentGeneration]);
   const itemsRef = useRef(input.items);
   itemsRef.current = input.items;
   // Sauvegarde en attente de la réponse à la question de propagation (`askTaxPropagation`).
@@ -230,41 +214,32 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
   }, []);
   const currentVersionId = current.versionId;
   useEffect(() => () => { settleAnswer(false); }, [document, documentGeneration, currentVersionId, settleAnswer]);
-  const isCurrentDocument = useCallback(() => !document || Boolean(documentScope && document.isCurrent(documentScope)),
-    [document, documentScope]);
-
-  const update = useCallback((next: EditorState) => {
-    if (document) {
-      if (document.updateV3Settings(next, documentScope)) stateRef.current = document.getV3Settings();
-      return;
-    }
-    stateRef.current = next;
-    setStandaloneState(next);
-  }, [document, documentScope]);
-  const getLatestState = useCallback(() => document?.getV3Settings() ?? stateRef.current, [document]);
+  const isCurrentDocument = useCallback(() => document.isCurrent(documentScope), [document, documentScope]);
+  const update = useCallback(
+    (next: EditorState) => { document.updateV3Settings(next, documentScope); }, [document, documentScope]);
 
   const setText = useCallback((field: EstimateV3SettingsTextField, raw: string) => {
-    update(applyText(getLatestState(), field, raw, "live"));
-  }, [getLatestState, update]);
+    update(applyText(getV3Settings(), field, raw, "live"));
+  }, [getV3Settings, update]);
 
   const commitText = useCallback((field: EstimateV3SettingsTextField) => {
-    const latest = getLatestState();
+    const latest = getV3Settings();
     update(applyText(latest, field, latest.texts[field], "commit"));
-  }, [getLatestState, update]);
+  }, [getV3Settings, update]);
 
   const applyInput = useCallback((field: EstimateV3SettingsTextField, raw: string) => {
-    update(applyText(getLatestState(), field, raw, "commit"));
-  }, [getLatestState, update]);
+    update(applyText(getV3Settings(), field, raw, "commit"));
+  }, [getV3Settings, update]);
 
   const updateDraft = useCallback((patch: EstimateV3SettingsDirectPatch) => {
-    const latest = getLatestState();
+    const latest = getV3Settings();
     if (!latest.draft) return;
     update({ ...latest, draft: { ...latest.draft, ...patch } });
-  }, [getLatestState, update]);
+  }, [getV3Settings, update]);
 
   const requestSave = useCallback((save: () => unknown) => {
     if (!isCurrentDocument()) return false;
-    const committed = commitPendingTexts(getLatestState());
+    const committed = commitPendingTexts(getV3Settings());
     update(committed);
     if (!committed.draft || firstErrorMessage(committed.errors) !== null) return false;
     const request = propagationNeedOf(committed, itemsRef.current);
@@ -275,11 +250,11 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
     }
     void save();
     return true;
-  }, [getLatestState, isCurrentDocument, update]);
+  }, [getV3Settings, isCurrentDocument, update]);
 
   const confirmTaxPropagation = useCallback((applyToLines: boolean, save: () => unknown) => {
     if (!isCurrentDocument()) return;
-    const latest = getLatestState();
+    const latest = getV3Settings();
     if (!latest.taxPropagation) return;
     update({
       ...latest,
@@ -290,18 +265,18 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
     if (settleAnswer(true)) return;
     // La sauvegarde courante de l'éditeur, pas celle de l'ouverture du dialogue : la version a pu être relue.
     void save();
-  }, [getLatestState, isCurrentDocument, settleAnswer, update]);
+  }, [getV3Settings, isCurrentDocument, settleAnswer, update]);
 
   const cancelTaxPropagation = useCallback(() => {
     if (!isCurrentDocument()) return;
-    const latest = getLatestState();
+    const latest = getV3Settings();
     if (latest.taxPropagation) update({ ...latest, taxPropagation: null });
     settleAnswer(false);
-  }, [getLatestState, isCurrentDocument, settleAnswer, update]);
+  }, [getV3Settings, isCurrentDocument, settleAnswer, update]);
 
   const askTaxPropagation = useCallback((onAsk?: () => void) => new Promise<boolean>((resolve) => {
     if (!isCurrentDocument()) { resolve(false); return; }
-    const latest = getLatestState();
+    const latest = getV3Settings();
     const committed = commitPendingTexts(latest);
     if (committed !== latest) update(committed);
     // Une erreur de champ est refusée par `buildSavePayload`, après : aucune question tant qu'elle reste.
@@ -315,13 +290,13 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
     answerRef.current = resolve;
     update({ ...committed, taxPropagation: request });
     onAsk?.();
-  }), [getLatestState, isCurrentDocument, settleAnswer, update]);
+  }), [getV3Settings, isCurrentDocument, settleAnswer, update]);
 
   const buildSavePayload = useCallback((): EstimateV3SavePayloadResult => {
     if (!isCurrentDocument()) {
       return { ok: false, reason: "unavailable", message: "La version active a changé pendant l'opération." };
     }
-    const latest = getLatestState();
+    const latest = getV3Settings();
     const committed = commitPendingTexts(latest);
     if (committed !== latest) update(committed);
     if (!committed.draft) {
@@ -343,13 +318,13 @@ export function useEstimateV3Settings(input: UseEstimateV3SettingsInput): Estima
       if (error instanceof EstimateV3SettingsError) return { ok: false, reason: "field_errors", message: error.message };
       throw error;
     }
-  }, [getLatestState, isCurrentDocument, update]);
+  }, [getV3Settings, isCurrentDocument, update]);
 
   const reset = useCallback(() => {
     if (!isCurrentDocument()) return;
     settleAnswer(false);
-    update(freshState(document ? readBaseline(document.getSnapshot().version) : baseline));
-  }, [baseline, document, isCurrentDocument, settleAnswer, update]);
+    update(freshState(readBaseline(document.getSnapshot().version)));
+  }, [document, isCurrentDocument, settleAnswer, update]);
 
   const [computePreview] = useState(() => createEstimateV3SettingsPreviewCalculator());
   const { draft } = current;

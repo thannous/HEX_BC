@@ -15,9 +15,9 @@ import {
   readOwner, registryIdPattern, sha256, type DevRole, type Login, type OwnerRecord,
 } from "./local-dev-supabase-owner";
 import {
-  assertNativeRuntimeHost, currentNativeRuntimeHost, describeSafeFailure, parseLocalSupabaseStatus, prepareNativeStackConfig,
-  type LocalSupabaseStatus,
+  assertNativeRuntimeHost, currentNativeRuntimeHost, describeSafeFailure, prepareNativeStackConfig,
 } from "./local-supabase-ci";
+import { parseLocalSupabaseStatus, type LocalSupabaseStatus } from "./local-supabase-status";
 import { acquireNativeStackSlot } from "./native-stack-guard";
 import { localTakeoffAdmissionSql } from "./local-dev-takeoff";
 import { assertNoRemoteSupabaseEnvironment, createLocalCiEnvironment, resolveSupabaseCli, type SupabaseEnvironment } from "./supabase-cli";

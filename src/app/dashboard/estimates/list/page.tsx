@@ -162,7 +162,7 @@ export default function EstimatesPage() {
   const initialDir = (searchParams.get("dir") ?? "desc") as "asc" | "desc";
   const initialPage = Math.max(1, Number(searchParams.get("page")) || 1);
 
-  // Status chip selection (separate from useTableFilter's multi-select)
+  // Status chip selection, applied before useTableFilter
   const [selectedStatuses, setSelectedStatuses] = useState<EstimateStatus[]>(initialStatus);
   const [currentPage, setCurrentPage] = useState(initialPage);
   const [pageSize, setPageSize] = useState<PageSizeOption>(DEFAULT_PAGE_SIZE);
@@ -267,7 +267,6 @@ export default function EstimatesPage() {
     setSearchValue,
     isSearchPending,
     clearAllFilters,
-    activeFilterCount,
     sortState,
     setSort,
     toggleSortDirection,
@@ -282,7 +281,7 @@ export default function EstimatesPage() {
     initialSearchValue: initialQ,
   });
 
-  const filtered = searchValue.length > 0 || activeFilterCount > 0 || selectedStatuses.length > 0 || dateRange !== "all";
+  const filtered = searchValue.length > 0 || selectedStatuses.length > 0 || dateRange !== "all";
   // Read against every chiffrage, archived ones included: they leave the list until their chip is pressed.
   const count = filteredCount === metrics.total ? String(metrics.total) : `${filteredCount} sur ${metrics.total}`;
   const countNoun = metrics.total > 1 ? "chiffrages" : "chiffrage";

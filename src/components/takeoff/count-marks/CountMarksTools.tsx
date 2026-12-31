@@ -120,8 +120,8 @@ export function CountMarksWindowButton() {
  * The tools at the top of « Repères du poste », for a member who may correct the marks: « Ajouter un repère » (the
  * toolbar's pointing mode, pressed while it is on) and, where the symbol search is offered, « Chercher par exemple »,
  * which arms its rectangle on the sheet; where the plan's analysis takes a poste pointed on it, « Nouveau poste », which
- * opens the detail's one « Ajouter un poste » dialog on this plan (NewPosteOnPlan). While a mark is placed or moved, the
- * instruction of the gesture in words, with « Annuler ». Each shows its key; the keys only accelerate.
+ * opens the « Nouveau poste » form in the list of postes, on this plan (NewPosteOnPlan). While a mark is placed or
+ * moved, the instruction of the gesture in words, with « Annuler ». Each shows its key; the keys only accelerate.
  */
 export function CountMarksWindowTools({ bare = false }: {
   /** Inside the head of a poste with no mark: no rule of its own under it. */

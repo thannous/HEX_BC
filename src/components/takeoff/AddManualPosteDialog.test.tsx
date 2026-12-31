@@ -18,7 +18,7 @@ function snapshot(overrides: {
   canWrite?: boolean;
   revision?: number;
   currentNull?: boolean;
-  items?: Array<{ id: string; label: string; sections?: Array<{ id: string; title: string }>; origin?: { kind?: string; intentId?: string | null } }>;
+  items?: Array<{ id: string; label: string; expectedUnit?: string; sections?: Array<{ id: string; title: string }>; origin?: { kind?: string; intentId?: string | null } }>;
 } = {}) {
   // The GET route's real answer: the API envelope around the snapshot.
   return { ok: true, data: {
@@ -477,6 +477,32 @@ describe("AddManualPosteDialog on a plan", () => {
     await waitFor(() => expect(done).toHaveBeenCalledWith({ itemId: ITEM_1, answerId: ANSWER, label: "ECS cuisine 18" }));
     expect(posted).toEqual([{ url: `/api/affaires/${PROJECT_ID}/takeoff/manual-postes/${ITEM_1}`,
       body: { expected_revision: 3, job_id: JOB } }]);
+  });
+
+  it("offers a poste of the DPGF by its name, whether or not this plan's analysis read it, and never adds a second one", async () => {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("?analyse=")
+      ? Response.json({ ok: true, data: { allowed: true } })
+      : Response.json(snapshot({ items: [{ id: ITEM_1, label: "Vanne de coupure", expectedUnit: "u", origin: { kind: "dpgf" } }] }))));
+    openOnPlan();
+    const create = await screen.findByRole("button", { name: "Créer et mesurer" });
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "vanne de coupure" } });
+    expect(screen.getByRole("button", { name: /Vanne de coupure.*Utiliser/ })).toBeVisible();
+    expect(screen.getByText(/Ce poste existe déjà/)).toBeVisible();
+    expect(create).toBeDisabled();
+  });
+
+  it("tells apart the postes of the same name that several buildings of the DPGF hold", async () => {
+    const inBuilding = (id: string, building: string) => ({ id, label: "Tube cuivre 22", expectedUnit: "m", origin: { kind: "dpgf" },
+      sections: [{ id: `${id}-1`, title: building }, { id: `${id}-2`, title: "Eau froide" }] });
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL) => String(input).includes("?analyse=")
+      ? Response.json({ ok: true, data: { allowed: true } })
+      : Response.json(snapshot({ items: [inBuilding(ITEM_1, "Bâtiment A"), inBuilding(ITEM_2, "Bâtiment B")] }))));
+    openOnPlan();
+    await screen.findByRole("button", { name: "Créer et mesurer" });
+    fireEvent.click(screen.getByRole("button", { name: "Longueur" }));
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Tube cuivre 22" } });
+    expect(screen.getByRole("button", { name: /Bâtiment A \/ Eau froide.*Utiliser/ })).toBeVisible();
+    expect(screen.getByRole("button", { name: /Bâtiment B \/ Eau froide.*Utiliser/ })).toBeVisible();
   });
 
   it("says in one line why a plan without a published analysis only adds to the list", async () => {

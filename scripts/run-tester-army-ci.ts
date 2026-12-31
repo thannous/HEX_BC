@@ -7,10 +7,9 @@ import { createClient } from "@supabase/supabase-js";
 import { compactPhaseArchives } from "./tester-army/ci-archive-copies";
 import { selectBusinessCorpus } from "./tester-army/business-corpus-selection";
 
-import {
-  assertLoopbackSupabaseUrl, BROWSER_RESTRICTED_LOCAL_PORTS, describeSafeFailure, runLocalSupabaseCi, SafeDiagnosticError,
-  type LocalSupabaseStatus,
-} from "../src/test/local-supabase-ci";
+import { BROWSER_RESTRICTED_LOCAL_PORTS, describeSafeFailure, runLocalSupabaseCi } from "../src/test/local-supabase-ci";
+import { assertLoopbackSupabaseUrl, type LocalSupabaseStatus } from "../src/test/local-supabase-status";
+import { SafeDiagnosticError } from "../src/test/safe-diagnostic-error";
 import { createLocalCiEnvironment, type SupabaseEnvironment } from "../src/test/supabase-cli";
 import type { Database } from "../src/types/database";
 import { withPreparedRunnerDatabase } from "./tester-army/prepared-runner-db";

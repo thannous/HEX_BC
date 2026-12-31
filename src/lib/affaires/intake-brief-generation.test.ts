@@ -301,6 +301,38 @@ describe("affaire intake server brief regressions", () => {
     expect(draft.decisionReview?.items).toMatchObject([decision]);
   });
 
+  it.each([undefined, DOC_BETA])("does not ask an answered point of a mail again at each refresh, request %s", async requestDocumentId => {
+    const input = { project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], requestDocumentId, documents: [{ id: DOC_BETA, file_name: "Demande.eml", document_kind: "emails" as const,
+        confidence: 1, issues: [], extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(),
+          mailFindings: [{ topic: "Contraintes" as const, quote: "Accès par la cour nord uniquement." }] } }] };
+    let previous = await generateAffaireBriefDraft({ ...input, ai: { source: "rules_only", run: vi.fn() } });
+    const [subject] = previous.vigilancePoints;
+    expect(subject).toContain("cour nord");
+    const entry = { text: "Atelier", sourceDocumentIds: [] };
+    const run = vi.fn().mockResolvedValue({ data: { summary: entry, projectObject: entry, scope: [], lots: [], receivedPieces: [],
+      assumptions: [], vigilancePoints: [], missingElements: [], pricingScopeProposal: null,
+      decisionEffects: [{ id: DOC_ALPHA, target: "record", effect: "Accès intégré.", conflict: null }] } });
+    for (let refresh = 0; refresh < 2; refresh++) {
+      previous = await generateAffaireBriefDraft({ ...input, previous, ai: { source: "chatgpt_plan", run },
+        decisions: [{ id: DOC_ALPHA, subject, reason: "Accès intégré.", status: "validated", source: DOC_BETA }] });
+      expect(previous.vigilancePoints).toEqual([]);
+    }
+  });
+
+  it("sends a piece classified by rules to the member's AI, like a piece classified by hand", async () => {
+    const run = vi.fn().mockResolvedValue({ data: null });
+    const draft = await generateAffaireBriefDraft({
+      project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, is_archived: false },
+      uploadId: DOC_ALPHA, missingPieces: [], ai: { source: "chatgpt_plan", run },
+      documents: [{ id: DOC_BETA, file_name: "CCTP.pdf", document_kind: "cctp", confidence: 1, issues: [], extracted_metadata: {
+        ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Ventilation"], contentReading: { status: "unread" } } }],
+    });
+    expect(run).toHaveBeenCalledOnce();
+    expect(run.mock.calls[0][1].prompt).toContain("CCTP.pdf");
+    expect(draft.lots).toEqual(["Ventilation"]);
+  });
+
   it("keeps a full client name at the metadata limit when preparing the fallback", async () => {
     const clientName = "X".repeat(255);
     const draft = await generateAffaireBriefDraft({
@@ -341,21 +373,23 @@ describe("affaire intake server brief regressions", () => {
     })).rejects.toThrow(/incomplète/);
     expect(run).not.toHaveBeenCalled();
   });
-  it("keeps the approved scope without citing a file as evidence for unrelated lots", async () => {
+  it.each([[undefined, [1]], ["unread", [1]], ["failed", []]] as const)(
+    "keeps the approved scope of pieces read as %s without citing a file as evidence for unrelated lots", async (status, cited) => {
+    const contentReading = status && { status };
     const lots = ["Plomberie", "Ventilation"];
     const draft = await generateAffaireBriefDraft({
       project: { id: DOC_ALPHA, tenant_id: DOC_ALPHA, user_id: DOC_BETA, name: "Essai", reference: null, client_name: null, lot_name: "Sols", is_archived: false },
       uploadId: DOC_ALPHA, missingPieces: [],
       documents: [{ id: DOC_BETA, file_name: "notice.txt", document_kind: "cctp", confidence: 1, issues: [],
-        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Ventilation"],
+        extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), detectedLots: ["Ventilation"], contentReading,
           dceScopes: [{ id: "c".repeat(64), receipt:"d".repeat(64), date:"2025-02-02T00:00:00.000Z", lots }] } },
         { id: DOC_ALPHA, file_name: "plan.txt", document_kind: "plans", confidence: 1, issues: [],
-          extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(),
+          extracted_metadata: { ...createEmptyAffaireIntakeExtractedMetadata(), contentReading,
             dceScopes: [{ id: "c".repeat(64), receipt:"a".repeat(64), date:"2025-01-02T00:00:00.000Z", lots:["Électricité"] }] } }],
       ai: { source: "rules_only", run: async () => { throw new Error("Appel IA inattendu"); } },
     });
     expect(draft.lots).toEqual(lots);
-    expect(draft.sources.filter(s => s.blockKey === "lots").map(s => s.entryIndex)).toEqual([1]);
+    expect(draft.sources.filter(s => s.blockKey === "lots").map(s => s.entryIndex)).toEqual(cited);
   });
 
   it("keeps a confirmed RC distinct from ordinary annexes in the brief", async () => {

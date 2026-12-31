@@ -310,6 +310,17 @@ describe("AssemblyLibraryTable", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent("Revoir le support");
   });
 
+  it("signale le coût direct d'un ouvrage auquel il manque un temps ou un prix, pas celui d'un ouvrage complet", () => {
+    const review = { state: "draft" as const, score: null, note: "", at: null, composition: false, prices: false, time: false, parents: [] };
+    render(<AssemblyLibraryTable laborRoles={[]} busyAssemblyId={null} onEdit={vi.fn()} onRename={vi.fn()} onDuplicate={vi.fn()}
+      onDelete={vi.fn()} onReview={vi.fn()} loadAssembly={vi.fn()} assemblies={[
+        { ...createAssemblySummary(), id: "partial", review: { ...review, issues: ["Pose · métier ou taux manquant"] } },
+        { ...createAssemblySummary(), id: "complete", review: { ...review, issues: [] } },
+      ]} />);
+    const costs = screen.getAllByRole("button", { name: /^Fiabilité de/ }).map((button) => cells(button.closest("tr")!)["Coût direct"]);
+    expect(costs).toEqual([expect.stringContaining("À compléter"), expect.not.stringContaining("À compléter")]);
+  });
+
   it("combine les filtres entre colonnes et retire un intervalle sans effacer les autres", async () => {
     const user = userEvent.setup();
     const onFilter = vi.fn();

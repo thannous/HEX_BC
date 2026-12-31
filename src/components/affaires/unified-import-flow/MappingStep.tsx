@@ -41,7 +41,6 @@ type MappingStepProps = {
   isSimplified: boolean;
   initialMapping?: ColumnMapping;
   forceShowMapping?: boolean;
-  onBack?: () => void;
   onNext: (result: MappingStepResult) => void;
 };
 
@@ -50,7 +49,6 @@ export function MappingStep({
   isSimplified,
   initialMapping,
   forceShowMapping,
-  onBack,
   onNext,
 }: MappingStepProps) {
   const [sourceColumns, setSourceColumns] = useState<string[]>([]);
@@ -189,12 +187,7 @@ export function MappingStep({
         onChange={setMapping}
       />
 
-      <div className="flex items-center justify-between">
-        {onBack ? (
-          <Button variant="outline" onClick={onBack}>Retour</Button>
-        ) : (
-          <div />
-        )}
+      <div className="flex items-center justify-end">
         <Button
           disabled={!isMappingValid}
           onClick={() =>

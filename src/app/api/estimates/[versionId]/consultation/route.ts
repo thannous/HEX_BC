@@ -1,4 +1,4 @@
-import { hasArticleLinks, hasNetPrices, hasPrivateFields, workspaceInput, workspaceSchema } from "@/lib/estimates/consultation/drafts";
+import { lostContent, supportFlags, workspaceInput, workspaceSchema } from "@/lib/estimates/consultation/drafts";
 import { requireEstimateEngineVersion } from "@/lib/estimates/engine/capabilities";
 import { getAuthenticatedContext, getEditorVersionAccessOrThrow } from "@/lib/estimates/server-context";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
@@ -42,15 +42,14 @@ export async function PUT(request: Request, context: Context) {
     const table = supabase.from("supplier_consultation_workspaces");
     // Older tabs strip unknown fields even when they have read the latest revision.
     // Only those clients need this extra read. The update below still checks the same revision.
-    if (data.revision && (!data.supportsArticleLinks || !data.supportsPrivateFields || !data.supportsNetPrices)) {
+    if (data.revision && supportFlags.some(flag => !data[flag])) {
       const current = await table.select("workspace").match(key).eq("revision", data.revision).maybeSingle();
       if (current.error) throw internalError("Lecture de la consultation impossible.");
-      const prior = current.data && workspaceSchema.parse(current.data.workspace);
-      if (prior && !data.supportsArticleLinks && hasArticleLinks(prior))
+      const lost = lostContent(data, current.data && workspaceSchema.parse(current.data.workspace));
+      if (lost.includes("supportsArticleLinks"))
         throw conflict("Rechargez la page pour conserver les liens vers les articles.");
-      if (prior && ((!data.supportsPrivateFields && hasPrivateFields(prior)) || (!data.supportsNetPrices && hasNetPrices(prior)))) {
-        throw conflict("Rechargez la page pour conserver les conditions des offres, les devis joints et les notes internes.");
-      }
+      if (lost.length)
+        throw conflict("Rechargez la page pour conserver les demandes envoyées, les conditions des offres, les devis joints et les notes internes.");
     }
     const row = { workspace: data.work };
     // A unique key arbitrates concurrent first writes. Never upsert over another device.

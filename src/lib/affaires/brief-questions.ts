@@ -49,7 +49,8 @@ export function reconcileBriefQuestions(
       const newSource = row.sourceDocumentIds.some(id => !evidence.has(id));
       // A technical check can require its own review even after a decision on
       // an identically worded assumption. Keep conflicts and new evidence visible.
-      const currentCheck = block === "vigilancePoints" && index < 0;
+      // Otherwise an answered point is absent from the previous brief because it was answered.
+      const currentCheck = block === "vigilancePoints" && index < 0 && previous?.assumptions.some(text => key(text) === key(prior));
       const answered = resolved.length && review?.method === "ai" && !resolved.some(item => item.conflict);
       if (answered && !newSource && !currentCheck) continue;
       const text = resolved.length || index < 0 || newSource ? row.text : prior;

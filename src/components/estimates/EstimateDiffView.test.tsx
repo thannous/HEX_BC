@@ -2,11 +2,7 @@ import { cleanup,render,screen } from "@testing-library/react";
 import { afterEach,describe,expect,it,vi } from "vitest";
 
 vi.mock("@/components/estimates/EstimateExplanationTrigger", () => ({
-  EstimateExplanationTrigger: ({
-    triggerLabel,
-  }: {
-    triggerLabel: string;
-  }) => <button type="button">{triggerLabel}</button>,
+  EstimateExplanationTrigger: () => <button type="button">Expliquer l&apos;écart</button>,
 }));
 
 import { EstimateDiffView } from "@/components/estimates/EstimateDiffView";

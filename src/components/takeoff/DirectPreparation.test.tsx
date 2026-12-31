@@ -14,7 +14,15 @@ const io = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn(), hand: vi.fn(), paym
   items: vi.fn(), preview: vi.fn(), launch: vi.fn(), href: vi.fn(), push: vi.fn(), automatic: vi.fn() }));
 vi.mock("@/lib/takeoff/hand-analysis-client", () => ({ readHandAnalysisPlans: io.read, openHandAnalysis: io.open }));
 vi.mock("./preparation-atelier", () => ({ preparationAtelierHref: io.href }));
-vi.mock("./review/usePdfPage", () => ({ usePdfPage: () => ({ pageCount: 6, painted: true }) }));
+// Each reader downloads its document once, when it is mounted: a link expired by then opens nothing.
+const expired = vi.hoisted(() => new Set<string>());
+vi.mock("./review/usePdfPage", async () => {
+  const { useState } = await import("react");
+  return { usePdfPage: ({ source }: { source: { key: string } }) => {
+    const [opened] = useState(() => !expired.has(source.key));
+    return opened ? { pageCount: 6, painted: true } : { pageCount: null, painted: false, currentFailure: "document" };
+  } };
+});
 vi.mock("@/app/dashboard/affaires/_actions/takeoff-preparation", () => ({
   loadTakeoffPreparationPanelAction: io.load, saveTakeoffPreparationAction: io.save,
   confirmTakeoffPreparationForHandMeasureAction: io.hand, confirmTakeoffPreparationAction: io.automatic,
@@ -67,6 +75,7 @@ function mount() {
 
 beforeEach(() => {
   for (const mock of Object.values(io)) mock.mockReset();
+  expired.clear();
   sealed = false;
   revision = 3;
   draft = buildDeducedTakeoffPreparation({ sources, planSetId: set });
@@ -107,6 +116,25 @@ describe("préparation par plan", () => {
     expect(other.getByText("Page 1 / 1")).toBeVisible();
     expect(other.queryByRole("button", { name: "Page de mesure suivante" })).toBeNull();
     expect(io.save).not.toHaveBeenCalled();
+  });
+
+  it("turns the pages and enlarges the plan once the link of its sheet has expired", async () => {
+    io.preview.mockResolvedValueOnce(ok({ url: "/plan.pdf?lien=1" })).mockResolvedValueOnce(ok({ url: "/plan.pdf?lien=2" }));
+    await mount();
+    const preview = within(screen.getByRole("region", { name: "Plan retenu" }));
+    expect(await preview.findByText("Page 1 / 6")).toBeVisible();
+    expired.add("/plan.pdf?lien=1");
+    for (const [turn, page] of [["suivante", 2], ["précédente", 1]] as const) {
+      fireEvent.click(preview.getByRole("button", { name: `Page de mesure ${turn}` }));
+      expect(preview.getByText(`Page ${page} / 6`)).toBeVisible();
+      expect(preview.queryByText(/indisponible/)).toBeNull();
+    }
+    expect(io.preview).toHaveBeenCalledOnce();
+    fireEvent.click(preview.getByRole("button", { name: "Agrandir" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByRole("region", { name: "Vue du plan" })).toBeVisible();
+    expect(dialog.queryByText("Impossible d'afficher cet aperçu PDF.")).toBeNull();
+    expect(io.preview).toHaveBeenCalledTimes(2);
   });
 
   it("uses the MIME type when the plan name ends in a revision number", async () => {

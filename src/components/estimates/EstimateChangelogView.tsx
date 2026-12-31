@@ -118,13 +118,10 @@ export function EstimateChangelogView({
       actions={
         <>
           {currency === "EUR" ? <EstimateExplanationTrigger
-            kind="delta"
             versionId={versionId}
             compareVersionId={compareVersionId}
             currentVersionLabel={currentVersionLabel}
             compareVersionLabel={previousVersionLabel}
-            triggerLabel="Expliquer l'écart"
-            surfaceLabel="Explication de l'écart entre versions"
           /> : null}
           {exportPdfHref ? <ExportPdfLink href={exportPdfHref} /> : null}
         </>

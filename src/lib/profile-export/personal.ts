@@ -1,11 +1,10 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
-import path from "node:path";
-
 import { readClientMailTemplates } from "@/lib/client-mail/server";
 import { loadEstimateTemplateItems } from "@/lib/estimates/estimate-template-helpers";
+import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { readConsultationTemplates } from "@/lib/material-requests/consultation-templates-server";
+import { companyLogoBytes } from "@/lib/purchase-orders/logo-server";
 import { readBank } from "@/lib/purchase-orders/templates";
 import { itemTemplateDefinitionSchema } from "@/lib/takeoff/item-template";
 import { readPublishedItemTemplate } from "@/lib/takeoff/item-template-server";
@@ -39,9 +38,7 @@ async function companyFiles(ctx: Context, c: Bank["company"], notes: string[]) {
     if (!c.logo) notes.push("Aucun logo enregistré.");
     else files.push({
       name: "Parametres/Logo.jpg", detail: "Logo de l’entreprise",
-      read: async () => c.logo === "hydro-v1"
-        ? readFile(path.join(process.cwd(), "public", "order-hydro-v1.jpg"))
-        : Buffer.from(c.logo.slice("data:image/jpeg;base64,".length), "base64"),
+      read: () => companyLogoBytes(c.logo),
     });
   }
   if (ctx.has("terms")) {
@@ -88,9 +85,10 @@ async function models({ supabase, tenantId, userId, has }: Context, bank: Bank) 
       "Heures chantier", "Chantier par unité", "K MO chantier", "ID qualification chantier", "K FO manuel"],
     rows: [],
   };
-  for (const t of templates) {
-    const items = await loadEstimateTemplateItems({ supabase, tenantId, templateId: t.id });
-    for (const l of items) {
+  const items = await mapWithConcurrency(templates, 4, t =>
+    loadEstimateTemplateItems({ supabase, tenantId, templateId: t.id }));
+  for (const [i, t] of templates.entries()) {
+    for (const l of items[i]) {
       if (l.template_id !== t.id || l.tenant_id !== tenantId) throw new Error("Modèle incohérent.");
       lines.rows.push([t.id, l.id, l.parent_id, l.position, l.item_type, l.title, l.description,
         l.unit_code, l.quantity, price(l.unit_price_ht_cents), l.k_fo, l.k_mo, l.h_mo,

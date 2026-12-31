@@ -42,8 +42,8 @@ export interface SupabaseDerivedFiles {
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-function runGit(root: string, args: string[], input?: Buffer) {
-  const result = spawnSync("git", args, { cwd: root, input, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
+function runGit(root: string, args: string[]) {
+  const result = spawnSync("git", args, { cwd: root, maxBuffer: 256 * 1024 * 1024, windowsHide: true });
   return { status: result.status ?? 1, stdout: result.stdout ?? Buffer.alloc(0), stderr: String(result.stderr ?? "") };
 }
 

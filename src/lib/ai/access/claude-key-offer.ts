@@ -4,21 +4,15 @@ import type { AiAccessOwner } from "@/lib/ai/access/api-key-store";
 import { claudeKeyAccess } from "@/lib/ai/access/claude-api";
 import type { ClaudeKeyAccessState } from "@/lib/ai/access/contracts";
 import { isLocalChatGptEnabled } from "@/lib/ai/chatgpt-local-auth";
-import { createServiceRoleClient } from "@/lib/supabase/service-role";
+import { sheetLookOpen } from "@/lib/takeoff/sheet-look/offered-server";
 
 /** `closed`: the company no longer reads with Claude, the key can only be removed. */
 export type ClaudeKeyView = ClaudeKeyAccessState & { closed?: true };
 
 /** Whether one of the two readings by Claude is open to this company. The database decides; no answer counts as closed. */
 export async function claudeKeyOpen(tenantId: string): Promise<boolean> {
-  try {
-    const service = createServiceRoleClient();
-    const answers = await Promise.all((["card", "check"] as const)
-      .map((kind) => service.rpc("takeoff_sheet_look_is_active", { p_tenant: tenantId, p_kind: kind })));
-    return answers.some(({ data, error }) => !error && data === true);
-  } catch {
-    return false;
-  }
+  const open = await Promise.all((["card", "check"] as const).map((kind) => sheetLookOpen(tenantId, kind).catch(() => false)));
+  return open.includes(true);
 }
 
 /** What the member may see of a Claude key; null for nothing at all. A key still saved outlives the switch, to be removed. */

@@ -26,6 +26,7 @@ import { estimateStatusLabel } from "@/lib/estimates/status";
 import { formatDay } from "@/lib/format/fr";
 import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
+import { estimateVersionParam } from "@/lib/estimates/version-param";
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
 import { readVariantPlanEvidence } from "@/lib/estimates/variant-plan-evidence-server";
 import type { Database } from "@/types/database";
@@ -226,7 +227,7 @@ export default async function EstimateDiffPage({
     notFound();
   }
 
-  const { versionId } = await params;
+  const versionId = await estimateVersionParam(params);
   const resolvedSearchParams = searchParams ? await searchParams : undefined;
 
   const compareParam = pickQueryValue(resolvedSearchParams?.compare);

@@ -1,19 +1,18 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { headers } from "next/headers";
 import { after } from "next/server";
 
-import { assertLocalChatGptHost } from "@/lib/ai/chatgpt-local-auth";
+import { euroCentsForNanoUsd } from "@/lib/ai/request-ceilings";
 import { takeoffModuleDefault } from "@/lib/takeoff/feature-flags";
 import type { Database } from "@/types/database";
-import { sheetLookError, sheetLookFailure, type SheetLookAccess } from "./access-server";
+import { assertAskedHere, sheetLookError, sheetLookFailure, type SheetLookAccess } from "./access-server";
 import { cardResultSchema } from "./card-answer";
 import type { CardPlan } from "./card-request-server";
 import { claudeLookReader } from "./claude-reader";
 import { lookFailureSchema, type SheetCardHold, type SheetCardLaunch, type SheetCardPreview, type SheetLookRefusal, type SheetLookView } from "./contracts";
 import { inDatabase, WAITED_FOR } from "./database-server";
-import { cardPrice, confirmSheetLookPayment, euroCentsOf, offerSheetLookPayment, sealedNanoUsd } from "./payment-server";
+import { cardPrice, confirmSheetLookPayment, offerSheetLookPayment, sealedNanoUsd } from "./payment-server";
 import { CARD_ARRIVED, SHEET_CARD, type LookKind, type SheetLookReader } from "./reader";
 import { endSheetLook, runSheetCard, type StartedLook } from "./run-server";
 import { openSheetForCard, type OpenedPlans } from "./sheet-server";
@@ -23,16 +22,6 @@ export const READ_FAILURE = "Impossible de lire les demandes faites à Claude.";
 export const VIEW_COLUMNS = "id, plan_file_id, page, state, failure, result, cost_nano_usd, sent_at, expires_at, finished_at";
 export type StoredLook = Pick<Database["public"]["Tables"]["takeoff_sheet_looks"]["Row"],
   "id" | "plan_file_id" | "page" | "state" | "failure" | "result" | "cost_nano_usd" | "sent_at" | "expires_at" | "finished_at">;
-
-/** The key is on this machine only, and so is what draws: asked before anything is read. */
-export async function assertAskedHere() {
-  const asked = await headers();
-  try {
-    assertLocalChatGptHost(asked.get("host"), asked.get("x-forwarded-proto"));
-  } catch {
-    throw sheetLookError("TAKEOFF_LOOKS_NOT_LOCAL");
-  }
-}
 
 const refusalOf = (hold: SheetCardHold) => `TAKEOFF_LOOKS_${hold.toUpperCase() as Uppercase<SheetCardHold>}` as const satisfies SheetLookRefusal;
 
@@ -45,7 +34,7 @@ export function lookEnd(look: StoredLook, now: number) {
   return {
     state: over ? "failed" : look.state as SheetLookView["state"],
     failure: over ? (look.state === "sent" ? "LOST" : "LAPSED") : look.failure === null ? null : lookFailureSchema.catch("FAILED").parse(look.failure),
-    costEuroCents: cost === null ? null : euroCentsOf(cost),
+    costEuroCents: cost === null ? null : euroCentsForNanoUsd(cost),
     finishedAt: over ? look.expires_at : look.finished_at,
   } as const;
 }
@@ -55,13 +44,11 @@ function sheetLookView(look: StoredLook, now: number): SheetLookView {
   return { id: look.id, planFileId: look.plan_file_id, page: look.page, named: counts?.named ?? null, held: counts?.held ?? null, ...lookEnd(look, now) };
 }
 
-/** The cards of the affaire, with the member's own session. */
-const cardsOf = ({ context, project }: SheetLookAccess, columns: typeof VIEW_COLUMNS) => context.supabase.from("takeoff_sheet_looks").select(columns)
-  .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("kind", "card");
-
 /** The last card asked of each sheet of the affaire, whoever asked for it, the latest first. One stopped for a card that had come gives way to it. */
-export async function readSheetLooks(access: SheetLookAccess): Promise<SheetLookView[]> {
-  const { data, error } = await cardsOf(access, VIEW_COLUMNS).order("created_at", { ascending: false }).limit(500);
+export async function readSheetLooks({ context, project }: SheetLookAccess): Promise<SheetLookView[]> {
+  // With the member's own session.
+  const { data, error } = await context.supabase.from("takeoff_sheet_looks").select(VIEW_COLUMNS)
+    .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("kind", "card").order("created_at", { ascending: false }).limit(500);
   if (error) throw sheetLookFailure(error, READ_FAILURE);
   const last = new Map<string, StoredLook>();
   for (const look of data) {
@@ -116,8 +103,8 @@ export async function previewSheetCards(access: SheetLookAccess, asked: Readonly
 }
 
 type LookLaunch = LookOf & Pick<SheetCardLaunch, "intentKey" | "expectedConnectionId" | "ceilingEuroCents"> & {
-  /** What the look is made with, recorded with it. */
-  reader: { provider: string; model: string; effort: string; promptVersion: string };
+  /** What the look is made with, recorded with it, beside the one model that looks (claudeLookReader). */
+  reader: { effort: string; promptVersion: string };
   /** The last one that ended well, as the person was shown it: they pay for another. Null when they were shown none. */
   last: string | null;
   /** The sheet read on this machine, its price, and what asks it once it is started. Throws the refusal of a sheet that has no price. */
@@ -159,7 +146,7 @@ export async function launchSheetLook(access: SheetLookAccess, launch: LookLaunc
   const runToken = randomUUID();
   const [started] = await inDatabase(() => service.rpc("start_takeoff_sheet_look", {
     p_tenant: scope.tenantId, p_project: scope.projectId, p_actor: scope.userId, p_intent: launch.intentKey, p_run: runToken, p_kind: kind,
-    p_plan_file: launch.planFileId, p_sha256: sha256, p_page: launch.page, p_reader: { ...launch.reader, ...about }, p_ceiling: ceilingNanoUsd, p_module_default: takeoffModuleDefault(),
+    p_plan_file: launch.planFileId, p_sha256: sha256, p_page: launch.page, p_reader: { provider: SHEET_CARD.provider, model: SHEET_CARD.model, ...launch.reader, ...about }, p_ceiling: ceilingNanoUsd, p_module_default: takeoffModuleDefault(),
   }), WAITED_FOR) ?? [];
   // Two processes with one intention: only the one that started it goes on.
   if (!started.replayed) {
@@ -185,7 +172,7 @@ export async function launchSheetLook(access: SheetLookAccess, launch: LookLaunc
 
 export async function launchSheetCard(access: SheetLookAccess, { lastCardId, ...launch }: SheetCardLaunch): Promise<SheetLookView> {
   const look = await launchSheetLook(access, { ...launch, ...CARD, last: lastCardId,
-    reader: { provider: SHEET_CARD.provider, model: SHEET_CARD.model, effort: SHEET_CARD.effort, promptVersion: SHEET_CARD.promptVersion },
+    reader: { effort: SHEET_CARD.effort, promptVersion: SHEET_CARD.promptVersion },
     open: async () => {
       const sheet = await openSheetForCard(access, launch);
       if (typeof sheet === "string") throw sheetLookError(refusalOf(sheet));

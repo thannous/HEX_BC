@@ -6,7 +6,6 @@ import { afterEach,beforeEach,describe,expect,it,vi } from "vitest";
 const clientMocks = vi.hoisted(() => ({
   deleteEstimateItem: vi.fn(),
   duplicateEstimateSection: vi.fn(),
-  fetchEstimateEditorData: vi.fn(),
   insertAssemblyIntoVersion: vi.fn(),
   insertTemplateIntoVersion: vi.fn(),
 }));
@@ -16,9 +15,6 @@ vi.mock("@/lib/estimates/items-client", () => ({
 }));
 vi.mock("@/lib/estimates/section-copy-client", () => ({
   duplicateEstimateSection: clientMocks.duplicateEstimateSection,
-}));
-vi.mock("@/lib/estimates/editor-read-client", () => ({
-  fetchEstimateEditorData: clientMocks.fetchEstimateEditorData,
 }));
 vi.mock("@/lib/estimates/assemblies-client", () => ({
   insertAssemblyIntoVersion: clientMocks.insertAssemblyIntoVersion,
@@ -33,11 +29,7 @@ import { EstimateEditorDocument } from "@/lib/estimates/editor-document-state";
 import { parseEstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import { prepareEstimateEditorRead } from "@/lib/estimates/editor-read-snapshot";
 import { createEstimateEditorResponseFixture } from "@/test/fixtures/estimate-editor-response";
-import type {
-EditorEstimateItem,
-EstimateItem,
-EstimateVersionRow,
-} from "@/lib/estimates/editor-items";
+import type { EstimateItem, EstimateVersionRow } from "@/lib/estimates/editor-items";
 
 function createItem(
   id: string,
@@ -52,13 +44,6 @@ function createItem(
     title: id,
     ...overrides,
   } as EstimateItem;
-}
-
-function createVersion(id = "version-1", updatedAt = "token-initial") {
-  return {
-    id,
-    updated_at: updatedAt,
-  } as EstimateVersionRow;
 }
 
 function createDeferred<T>() {
@@ -83,82 +68,62 @@ function createDuplicateResult(
   };
 }
 
-function createHarness(input?: {
-  document?: EstimateEditorDocument;
-  items?: EditorEstimateItem[];
-  version?: EstimateVersionRow | null;
-  isMutationBlocked?: boolean;
-  conflictHandled?: boolean;
-  convertV3Items?: Parameters<typeof useEstimateEditorStructureController>[0]["convertV3Items"];
-  undoV3Insertion?: Parameters<typeof useEstimateEditorStructureController>[0]["undoV3Insertion"];
-}) {
-  let items = input?.items ?? [];
-  let version =
-    input && "version" in input ? (input.version ?? null) : createVersion();
-  const applyVersionToken = vi.fn();
-  const clearHistory = vi.fn();
-  const ensureGroupedActionCanProceed = vi.fn().mockResolvedValue(true);
-  const handleVersionConflict = vi
-    .fn()
-    .mockReturnValue(input?.conflictHandled ?? false);
-  const pushHistoryCommand = vi.fn();
-  const reloadItems = vi.fn().mockResolvedValue(undefined);
-  const reportError = vi.fn();
-  const setTotalsOutOfSync = vi.fn();
-  const highlightItems = vi.fn();
-  const setItems = vi.fn(
-    (
-      update:
-        | EditorEstimateItem[]
-        | ((previous: EditorEstimateItem[]) => EditorEstimateItem[])
-    ) => {
-      if (input?.document) input.document.setDraftItems(update);
-      else items = typeof update === "function" ? update(items) : update;
-    }
-  );
+type ControllerInput = Parameters<typeof useEstimateEditorStructureController>[0];
 
+/** The controller on a document that has read the fixture estimate, as the editor opens it. */
+function connected(convertV3Items?: ControllerInput["convertV3Items"], undoV3Insertion?: ControllerInput["undoV3Insertion"]) {
+  const wire = createEstimateEditorResponseFixture();
+  const data = parseEstimateEditorData(wire, wire.version.id);
+  const prepared = prepareEstimateEditorRead(data, false);
+  const scope = { actorId: "actor-1", tenantId: data.version.tenant_id, versionId: data.version.id };
+  const document = new EstimateEditorDocument(scope);
+  document.acceptRead(prepared);
+  let routeVersionId = data.version.id;
+  const mocks = {
+    applyVersionToken: vi.fn(),
+    clearHistory: vi.fn(),
+    ensureGroupedActionCanProceed: vi.fn().mockResolvedValue(true),
+    handleVersionConflict: vi.fn().mockReturnValue(false),
+    highlightItems: vi.fn(),
+    pushHistoryCommand: vi.fn(),
+    reloadItems: vi.fn().mockResolvedValue(undefined),
+    reportError: vi.fn(),
+    setItems: vi.fn(document.setDraftItems),
+    setTotalsOutOfSync: vi.fn(),
+  };
   const rendered = renderHook(() =>
     useEstimateEditorStructureController({
-      document: input?.document,
-      routeVersionId: version?.id ?? "version-1",
-      isMutationBlocked: input?.isMutationBlocked ?? false,
+      ...mocks,
+      document,
+      routeVersionId,
+      isMutationBlocked: false,
       mutationBlockedMessage: "Mutation interdite.",
-      getItemsSnapshot: () => input?.document ? input.document.getSnapshot().items : items,
-      getVersionSnapshot: () => input?.document ? input.document.getSnapshot().version : version,
-      setItems,
-      setTotalsOutOfSync,
-      reportError,
+      getItemsSnapshot: () => document.getSnapshot().items,
+      getVersionSnapshot: () => document.getSnapshot().version,
       resolveErrorMessage: (message) => `public:${message}`,
-      applyVersionToken,
-      handleVersionConflict,
-      ensureGroupedActionCanProceed,
-      pushHistoryCommand,
-      reloadItems,
-      convertV3Items: input?.convertV3Items,
-      undoV3Insertion: input?.undoV3Insertion,
-      clearHistory,
-      highlightItems,
+      convertV3Items,
+      undoV3Insertion,
     })
   );
-
-  return {
-    ...rendered,
-    applyVersionToken,
-    clearHistory,
-    highlightItems,
-    ensureGroupedActionCanProceed,
-    getItems: () => input?.document ? input.document.getSnapshot().items : items,
-    handleVersionConflict,
-    pushHistoryCommand,
-    reloadItems,
-    reportError,
-    setItems,
-    setTotalsOutOfSync,
-    setVersion: (nextVersion: EstimateVersionRow | null) => {
-      version = nextVersion;
-      rendered.rerender();
-    },
+  const openVersion = (versionId: string) => act(() => {
+    document.changeScope({ ...scope, versionId });
+    routeVersionId = versionId;
+    rendered.rerender();
+  });
+  const acceptServerRead = (items: typeof data.items, updatedAt = "2026-10-28T10:00:00.123457Z") => {
+    const lines = items.filter((item) => item.item_type === "line");
+    const read = { ...data, items, version: { ...data.version, updated_at: updatedAt,
+      content_revision: data.version.content_revision + 1,
+      total_ht_cents: lines.reduce((sum, item) => sum + (item.line_total_ht_cents ?? 0), 0),
+      total_tax_cents: lines.reduce((sum, item) => sum + (item.line_tax_cents ?? 0), 0),
+      total_ttc_cents: lines.reduce((sum, item) => sum + (item.line_total_ttc_cents ?? 0), 0),
+    } };
+    document.acceptRead(prepareEstimateEditorRead(read, false));
   };
+  const queueServerRead = (items: typeof data.items, updatedAt?: string) => {
+    mocks.reloadItems.mockImplementationOnce(async () => { acceptServerRead(items, updatedAt); });
+  };
+  return { ...rendered, ...mocks, document, data, prepared, scope, openVersion, acceptServerRead, queueServerRead };
 }
 
 function readHistoryCommand(
@@ -178,9 +143,6 @@ beforeEach(() => {
     versionToken: { id: versionId, updated_at: "2026-10-28T10:00:00.123458Z" },
     deletedIds: [itemId],
   }));
-  clientMocks.fetchEstimateEditorData.mockResolvedValue({
-    version: createVersion("version-1", "token-refreshed"),
-  });
 });
 
 afterEach(() => {
@@ -189,7 +151,7 @@ afterEach(() => {
 
 describe("useEstimateEditorStructureController insertions", () => {
   it("does not start a structure mutation when the autosave barrier refuses", async () => {
-    const harness = createHarness();
+    const harness = connected();
     harness.ensureGroupedActionCanProceed.mockResolvedValueOnce(false);
 
     await act(async () => {
@@ -206,7 +168,7 @@ describe("useEstimateEditorStructureController insertions", () => {
   it("serializes structure mutations while the first request is active", async () => {
     const deferred = createDeferred<EstimateItem[]>();
     clientMocks.insertAssemblyIntoVersion.mockReturnValueOnce(deferred.promise);
-    const harness = createHarness();
+    const harness = connected();
 
     let firstRequest!: Promise<void | boolean>;
     await act(async () => {
@@ -235,32 +197,6 @@ describe("useEstimateEditorStructureController insertions", () => {
 });
 
 describe("document-owned structure transitions", () => {
-  function connected(convertV3Items?: Parameters<typeof useEstimateEditorStructureController>[0]["convertV3Items"],
-    undoV3Insertion?: Parameters<typeof useEstimateEditorStructureController>[0]["undoV3Insertion"]) {
-    const wire = createEstimateEditorResponseFixture();
-    const data = parseEstimateEditorData(wire, wire.version.id);
-    const prepared = prepareEstimateEditorRead(data, false);
-    const scope = { actorId: "actor-1", tenantId: data.version.tenant_id, versionId: data.version.id };
-    const document = new EstimateEditorDocument(scope);
-    document.acceptRead(prepared);
-    clientMocks.fetchEstimateEditorData.mockResolvedValue(data);
-    const harness = createHarness({ document, version: data.version, convertV3Items, undoV3Insertion });
-    const acceptServerRead = (items: typeof data.items, updatedAt = "2026-10-28T10:00:00.123457Z") => {
-      const lines = items.filter((item) => item.item_type === "line");
-      const read = { ...data, items, version: { ...data.version, updated_at: updatedAt,
-        content_revision: data.version.content_revision + 1,
-        total_ht_cents: lines.reduce((sum, item) => sum + (item.line_total_ht_cents ?? 0), 0),
-        total_tax_cents: lines.reduce((sum, item) => sum + (item.line_tax_cents ?? 0), 0),
-        total_ttc_cents: lines.reduce((sum, item) => sum + (item.line_total_ttc_cents ?? 0), 0),
-      } };
-      document.acceptRead(prepareEstimateEditorRead(read, false));
-    };
-    const queueServerRead = (items: typeof data.items, updatedAt?: string) => {
-      harness.reloadItems.mockImplementationOnce(async () => { acceptServerRead(items, updatedAt); });
-    };
-    return { ...harness, document, data, prepared, scope, acceptServerRead, queueServerRead };
-  }
-
   it("confirms inserted template rows and shifted positions without overwriting a newer local title", async () => {
     const harness = connected();
     const inserted = { ...harness.data.items[0], id: "55555555-5555-4555-8555-555555555555", title: "Ligne template" };
@@ -478,7 +414,7 @@ describe("document-owned structure transitions", () => {
   });
 
   it("rolls back only the failed conversion while preserving a concurrent edit elsewhere", async () => {
-    const response = createDeferred<Awaited<ReturnType<NonNullable<Parameters<typeof useEstimateEditorStructureController>[0]["convertV3Items"]>>>>();
+    const response = createDeferred<Awaited<ReturnType<NonNullable<ControllerInput["convertV3Items"]>>>>();
     const convert = vi.fn().mockReturnValue(response.promise);
     const harness = connected(convert);
     const other = { ...harness.data.items[0], id: "55555555-5555-4555-8555-555555555555", position: 2 };
@@ -497,114 +433,41 @@ describe("document-owned structure transitions", () => {
 
 describe("useEstimateEditorStructureController history", () => {
   it("uses remapped template roots across undo, redo, then undo", async () => {
-    const initialItems = [
-      createItem("existing", { item_type: "section", position: 1 }),
+    const harness = connected();
+    const line = harness.data.items[0];
+    /** Two sections, the first holding a line, inserted above the only line of the estimate. */
+    const insertion = (rootA: string, child: string, rootB: string) => [
+      { ...line, id: rootA, item_type: "section" as const, position: 1 },
+      { ...line, id: child, parent_id: rootA },
+      { ...line, id: rootB, item_type: "section" as const, position: 2 },
     ];
-    const firstInsertion = [
-      createItem("old-root-a", { item_type: "section", position: 2 }),
-      createItem("old-child", { parent_id: "old-root-a", position: 1 }),
-      createItem("old-root-b", { item_type: "section", position: 3 }),
-    ];
-    const recreatedInsertion = [
-      createItem("new-root-a", { item_type: "section", position: 2 }),
-      createItem("new-child", { parent_id: "new-root-a", position: 1 }),
-      createItem("new-root-b", { item_type: "section", position: 3 }),
-    ];
-    clientMocks.insertTemplateIntoVersion
-      .mockResolvedValueOnce(firstInsertion)
-      .mockResolvedValueOnce(recreatedInsertion);
-    const harness = createHarness({ items: initialItems });
+    const first = insertion("aaaaaaaa-0000-4000-8000-000000000001", "aaaaaaaa-0000-4000-8000-000000000002", "aaaaaaaa-0000-4000-8000-000000000003");
+    const recreated = insertion("bbbbbbbb-0000-4000-8000-000000000001", "bbbbbbbb-0000-4000-8000-000000000002", "bbbbbbbb-0000-4000-8000-000000000003");
+    clientMocks.insertTemplateIntoVersion.mockResolvedValueOnce(first).mockResolvedValueOnce(recreated);
+    const ids = () => harness.document.getSnapshot().confirmedItems.map((item) => item.id).sort();
+    const deletedRoots = () => clientMocks.deleteEstimateItem.mock.calls.map(([, itemId]) => itemId);
 
-    await act(async () => {
-      await harness.result.current.actions.insertTemplate("template-1", null);
-    });
+    harness.queueServerRead([{ ...line, position: 3 }, ...first]);
+    await act(async () => { await harness.result.current.actions.insertTemplate("template-1", null); });
     const command = readHistoryCommand(harness.pushHistoryCommand);
+    await act(async () => { await command.undo(); });
+    expect(ids()).toEqual([line.id]);
+    expect(deletedRoots()).toEqual([first[0].id, first[2].id]);
 
-    await act(async () => {
-      await command.undo();
-    });
+    harness.queueServerRead([{ ...line, position: 3 }, ...recreated], "2026-10-28T10:00:00.123459Z");
+    await act(async () => { await command.redo(); });
+    expect(ids()).toEqual([line.id, ...recreated.map((item) => item.id)].sort());
 
-    expect(harness.getItems().map((item) => item.id)).toEqual(["existing"]);
-    expect(clientMocks.deleteEstimateItem).toHaveBeenNthCalledWith(
-      1,
-      "version-1",
-      "old-root-a"
-    );
-    expect(clientMocks.deleteEstimateItem).toHaveBeenNthCalledWith(
-      2,
-      "version-1",
-      "old-root-b"
-    );
-
-    await act(async () => {
-      await command.redo();
-    });
-
-    expect(harness.getItems().map((item) => item.id)).toEqual([
-      "existing",
-      "new-root-a",
-      "new-child",
-      "new-root-b",
-    ]);
-
-    await act(async () => {
-      await command.undo();
-    });
-
-    expect(clientMocks.deleteEstimateItem).toHaveBeenNthCalledWith(
-      3,
-      "version-1",
-      "new-root-a"
-    );
-    expect(clientMocks.deleteEstimateItem).toHaveBeenNthCalledWith(
-      4,
-      "version-1",
-      "new-root-b"
-    );
-    expect(clientMocks.fetchEstimateEditorData).toHaveBeenCalledTimes(2);
+    clientMocks.deleteEstimateItem.mockClear().mockImplementation(async (versionId: string, itemId: string) => ({
+      versionToken: { id: versionId, updated_at: "2026-10-28T10:00:00.123460Z" }, deletedIds: [itemId],
+    }));
+    await act(async () => { await command.undo(); });
+    expect(ids()).toEqual([line.id]);
+    expect(deletedRoots()).toEqual([recreated[0].id, recreated[2].id]);
   });
 });
 
 describe("useEstimateEditorStructureController route races", () => {
-  it("ignores a late token refresh from the previous route generation", async () => {
-    const deferredRefresh = createDeferred<{
-      version: EstimateVersionRow;
-    }>();
-    clientMocks.insertAssemblyIntoVersion.mockResolvedValue([
-      createItem("assembly-root", { item_type: "section" }),
-    ]);
-    clientMocks.fetchEstimateEditorData.mockReturnValueOnce(
-      deferredRefresh.promise
-    );
-    const harness = createHarness();
-
-    let request!: Promise<void | boolean>;
-    await act(async () => {
-      request = harness.result.current.actions.insertAssembly(
-        "assembly-1",
-        null
-      );
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(clientMocks.fetchEstimateEditorData).toHaveBeenCalledWith(
-      "version-1"
-    );
-
-    act(() => {
-      harness.setVersion(createVersion("version-2", "token-version-2"));
-    });
-    await act(async () => {
-      deferredRefresh.resolve({
-        version: createVersion("version-1", "late-token-version-1"),
-      });
-      await request;
-    });
-
-    expect(harness.applyVersionToken).not.toHaveBeenCalled();
-    expect(harness.pushHistoryCommand).not.toHaveBeenCalled();
-  });
-
   it.each([
     {
       label: "assembly",
@@ -627,15 +490,12 @@ describe("useEstimateEditorStructureController route races", () => {
   ])("ignores a late $label response after a version change", async ({ call, mock }) => {
     const deferred = createDeferred<EstimateItem[]>();
     mock.mockReturnValueOnce(deferred.promise);
-    const harness = createHarness({
-      items: [createItem("existing", { item_type: "section" })],
-    });
+    const harness = connected();
 
     let request!: Promise<void | boolean>;
-    act(() => {
-      request = call(harness.result.current.actions);
-    });
-    harness.setVersion(createVersion("version-2", "token-version-2"));
+    await act(async () => { request = call(harness.result.current.actions); });
+    expect(mock).toHaveBeenCalledTimes(1);
+    harness.openVersion("version-2");
 
     await act(async () => {
       deferred.resolve([
@@ -644,11 +504,10 @@ describe("useEstimateEditorStructureController route races", () => {
       await request;
     });
 
-    expect(harness.getItems().map((item) => item.id)).toEqual(["existing"]);
+    expect(harness.document.getSnapshot().items).toEqual([]);
     expect(harness.setItems).not.toHaveBeenCalled();
+    expect(harness.reloadItems).not.toHaveBeenCalled();
     expect(harness.pushHistoryCommand).not.toHaveBeenCalled();
-    expect(harness.applyVersionToken).not.toHaveBeenCalled();
-    expect(clientMocks.fetchEstimateEditorData).not.toHaveBeenCalled();
   });
 
   it("ignores a late duplication response after a version change", async () => {
@@ -656,13 +515,12 @@ describe("useEstimateEditorStructureController route races", () => {
       ReturnType<typeof createDuplicateResult>
     >();
     clientMocks.duplicateEstimateSection.mockReturnValueOnce(deferred.promise);
-    const harness = createHarness();
+    const harness = connected();
 
     let request!: Promise<void | boolean>;
-    act(() => {
-      request = harness.result.current.actions.duplicateSection("section-1");
-    });
-    harness.setVersion(createVersion("version-2", "token-version-2"));
+    await act(async () => { request = harness.result.current.actions.duplicateSection("section-1"); });
+    expect(clientMocks.duplicateEstimateSection).toHaveBeenCalledTimes(1);
+    harness.openVersion("version-2");
 
     await act(async () => {
       deferred.resolve(
@@ -676,14 +534,13 @@ describe("useEstimateEditorStructureController route races", () => {
 
     expect(harness.reloadItems).not.toHaveBeenCalled();
     expect(harness.setTotalsOutOfSync).not.toHaveBeenCalled();
-    expect(harness.applyVersionToken).not.toHaveBeenCalled();
-    expect(clientMocks.fetchEstimateEditorData).not.toHaveBeenCalled();
   });
 
   it("keeps its actions across renders whose inputs did not change", () => {
     // The editor table props are built from these actions: new ones on every render redraw every row.
-    const version = createVersion();
-    const input: Parameters<typeof useEstimateEditorStructureController>[0] = {
+    const version = { id: "version-1", updated_at: "token-initial" } as EstimateVersionRow;
+    const input: ControllerInput = {
+      document: new EstimateEditorDocument({ actorId: null, tenantId: null, versionId: version.id }),
       routeVersionId: version.id,
       isMutationBlocked: false,
       mutationBlockedMessage: "Mutation interdite.",

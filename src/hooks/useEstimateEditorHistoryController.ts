@@ -5,7 +5,6 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useUndoRedo } from "@/hooks/useUndoRedo";
 import { EstimateDeletionRecoveryError } from "@/hooks/estimate-editor-deletion-history";
 
-const HISTORY_STACK_LIMIT = 50;
 /** Nothing can be edited meanwhile: past this, the page is given back rather than kept waiting. */
 const GESTURE_WAIT_MS = 10_000;
 
@@ -59,9 +58,7 @@ export function useEstimateEditorHistoryController({
     canUndo,
     canRedo,
     isExecuting,
-  } = useUndoRedo<EstimateEditorHistoryCommand>({
-    maxStackSize: HISTORY_STACK_LIMIT,
-  });
+  } = useUndoRedo<EstimateEditorHistoryCommand>();
   const scopeToken = useMemo(() => ({ scopeKey }), [scopeKey]);
   const isExecutingRef = useRef(isExecuting);
   const activeScopeTokenRef = useRef(scopeToken);

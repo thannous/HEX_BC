@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { SafeDiagnosticError } from "../../src/test/local-supabase-ci";
+import { SafeDiagnosticError } from "../../src/test/safe-diagnostic-error";
 
 type InstallStatus = "success" | "failed" | "invalid_exit" | "timeout" | "read_error";
 type RetentionStatus = "retained" | "missing" | "read_error" | "redaction_error" | "write_error";

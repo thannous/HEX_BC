@@ -49,10 +49,19 @@ async function openToCompany(kind: LookKind) {
   return context;
 }
 
+/** The key is on this machine only, and so is what draws: asked before anything is read. */
+export async function assertAskedHere() {
+  const asked = await headers();
+  try {
+    assertLocalChatGptHost(asked.get("host"), asked.get("x-forwarded-proto"));
+  } catch {
+    throw sheetLookError("TAKEOFF_LOOKS_NOT_LOCAL");
+  }
+}
+
 /** Whether a screen offers this look: the member's own machine, a company that has it, their right to ask. Throws as its reads do; the routes decide again. */
 export async function offersSheetLook(projectId: string, kind: LookKind): Promise<boolean> {
-  const asked = await headers();
-  assertLocalChatGptHost(asked.get("host"), asked.get("x-forwarded-proto"));
+  await assertAskedHere();
   const { tenantId } = await getAuthenticatedTakeoffContext();
   return await sheetLookOpen(tenantId, kind) && mayOperate(await requireAffaireAccess(projectId, "read"));
 }

@@ -2,7 +2,7 @@
 
 import { ClientRequestNotice } from "./ClientRequestNotice";
 import { documentReading, readingLabels } from "@/lib/affaires/document-reading";
-import { dossierLabels, savedCategory } from "@/lib/affaires/document-triage";
+import { dossierLabels, isManuallyClassified, savedCategory } from "@/lib/affaires/document-triage";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { FileTextIcon } from "lucide-react";
 import type { ScopeDetails } from "./brief-scope-display";
@@ -47,7 +47,7 @@ function DocumentLine({ row, projectId, lot, duplicate, scopeDetails }: {
         {row.available ? <a href={href}><FileTextIcon size={16} aria-hidden="true" /><span>{name}</span></a>
           : <span>{name} - indisponible</span>}
         {row.document && <small>
-          {dossierLabels[savedCategory(row.document)]} - {row.document.classificationSource === "manual" || row.document.manuallyOverriddenAt
+          {dossierLabels[savedCategory(row.document)]} - {isManuallyClassified(row.document)
             ? "Classement manuel" : "Classement proposé"} - {readingLabels[documentReading(row.document)]}
         </small>}
         {!lot && row.otherLots.length > 0 && <small>{[...new Set(row.otherLots)].join(", ")}</small>}

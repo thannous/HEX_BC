@@ -2,7 +2,7 @@
 
 import { PLAN_SELECTION_LIMIT, planSelectionMessage } from "@/lib/takeoff/plan-selection-limit";
 import { formatPageSelection } from "@/lib/takeoff/page-selection";
-import { preparationMethod } from "@/lib/takeoff/preparation-method";
+import { chooseMeasurementMethod, preparationMethod } from "@/lib/takeoff/preparation-method";
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -50,7 +50,7 @@ import { plural } from "@/lib/text/plural";
 import { getDeclaredPlanReference } from "@/lib/takeoff/plan-revision-identity";
 import {
   changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_OBJECTIVE_DETAILS, TAKEOFF_OBJECTIVE_QUALIFICATIONS,
-  TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES, TAKEOFF_PREPARATION_OBJECTIVES, TAKEOFF_SPECIFIC_OBJECTIVES,
+  TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES, TAKEOFF_PREPARATION_OBJECTIVES,
   takeoffProposalBlocker, type TakeoffObjective, type TakeoffPreparation, type TakeoffPreparationIssue, type TakeoffSpecificObjective,
 } from "@/lib/takeoff/preparation";
 import { DEFAULT_DOSSIER_SCOPE_INCLUSION } from "@/lib/takeoff/preparation-from-dossier";
@@ -61,7 +61,7 @@ import directStyles from "./DirectPreparation.module.css";
 import { planLabel } from "./preparation-plan-list";
 import { DirectPreparation } from "./DirectPreparation";
 import type { DirectPreparation as DirectAccess } from "./useDirectPreparation";
-import { preparationObjective } from "./preparation-objective";
+import { preparationObjective, toggledObjective } from "./preparation-objective";
 import "./takeoff-preparation-page.css";
 
 /** Where a missing piece is set: the launch list leads there, opening the step and the settings that hold it. */
@@ -359,8 +359,7 @@ export function TakeoffPreparationPage({
   const chooseObjective = (objective: TakeoffObjective) => onChange(preparationObjective(draft, objective));
   function toggleObjective(value: TakeoffSpecificObjective, checked: boolean) {
     const base: readonly string[] = draft.objective === "measure_all" ? TAKEOFF_PLAN_MEASUREMENT_OBJECTIVES : estimate ? [] : objectives;
-    const next = TAKEOFF_SPECIFIC_OBJECTIVES.filter((candidate) => candidate === value ? checked : base.includes(candidate));
-    chooseObjective(next.length > 1 ? next : next[0] ?? null);
+    chooseObjective(toggledObjective(base, value, checked));
   }
   const changeScope = (key: "buildings" | "lots" | "networks" | "levels" | "zones" | "inclusions" | "exclusions", values: string[]) =>
     onChange({ ...draft, scope: { ...scope, [key]: values, confirmed: false } });
@@ -791,10 +790,7 @@ export function TakeoffPreparationPage({
         {/* A métré already launched waits on this list: launchDisabled leaves it usable, only the launch is held. */}
         {itemList ? edits(<TakeoffPreparationItemList projectId={projectId} state={itemList}
           automatic={only !== "postes" && method.automatic}
-          onChoose={only !== "postes" && method.offered ? (automatic) => onChange({ ...draft,
-            measurement_method: { kind: automatic ? "automatic" : "item_list", list_revision: itemList.revision },
-            conventions: { ...draft.conventions, confirmed: false },
-          }) : undefined}
+          onChoose={only !== "postes" && method.offered ? (automatic) => onChange(chooseMeasurementMethod(draft, itemList, automatic)) : undefined}
           planSetId={planSetId ?? draft.provenance?.plan_set_id ?? retainedPlans[0]?.plan_set_id}
           selection={proposalSelection(scope, retainedPlans)} proposalHold={proposalHold}
           save={unsaved || saveState === "error" ? onSaveNow : undefined} />)

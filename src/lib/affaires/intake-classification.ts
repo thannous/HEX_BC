@@ -1,5 +1,5 @@
 import { MailReadError } from "@/lib/email/message";
-import { mailFindings, mailFindingsSchema } from "./intake-mail";
+import { mailFindings, mailSuggestionsSchema } from "./intake-mail";
 import { IntakeAiBudgetStopped, IntakeAiLedgerError, intakeMayUsePlanWithoutBatch, type IntakeAiRunner } from "@/lib/affaires/intake-ai-server";
 import { INTAKE_PROFILE_KEY_ERROR, INTAKE_PROFILE_KEY_NEEDS_LAUNCH, type IntakeAiReceipt } from "@/lib/affaires/intake-ai-settings";
 import { isApiKeyError } from "@/lib/ai/access/api-key-errors";
@@ -114,7 +114,9 @@ async function classifyWithLocalChecks(input: ClassificationInput): Promise<Clas
 
   const drawing = inspectDrawing({
     fileName: input.fileName, nature, pages: sample?.pages ?? [], pageCount: sample?.pageCount,
-    notes: classified.analysisSucceeded && !decisions ? result.extractedMetadata.drawingNotes : undefined,
+    // Rules start from the notes of an earlier reading of the same bytes.
+    notes: (classified.analysisSucceeded && !decisions) || input.ai?.source === "rules_only"
+      ? result.extractedMetadata.drawingNotes : undefined,
     manual: input.existingMetadata?.drawingView,
   });
   if (weakFallback) {
@@ -204,8 +206,9 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
 
   const mailText = filePayload?.mailText;
   if (mailText) {
-    heuristicResult.extractedMetadata.mailFindings = mailFindings(mailText);
-    heuristicResult.issues = filePayload?.issues ?? [];
+    const { findings, issues } = mailFindings(mailText);
+    heuristicResult.extractedMetadata.mailFindings = findings;
+    heuristicResult.issues = [...(filePayload?.issues ?? []), ...issues];
   }
   const deck = filePayload?.deck;
   if (deck) {
@@ -265,7 +268,7 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
         fileName: input.fileName,
         mimeType: input.mimeType,
       }),
-      schema: mailText ? affaireIntakeClassificationAiResultSchema.extend({ mailFindings: mailFindingsSchema })
+      schema: mailText ? affaireIntakeClassificationAiResultSchema.extend({ mailFindings: mailSuggestionsSchema })
         : affaireIntakeClassificationAiResultSchema,
       files,
       ...(onPlan && visual ? { timeoutMs: VISUAL_CLASSIFICATION_TIMEOUT_MS } : {}),
@@ -279,8 +282,10 @@ async function classifyDocument(input: ClassificationInput & { onPdfCover: (text
       heuristicResult,
     });
     if (mailText) {
-      const proposed = mailFindingsSchema.safeParse("mailFindings" in answer.data ? answer.data.mailFindings : []);
-      mergedResult.extractedMetadata.mailFindings = mailFindings(mailText, proposed.success ? proposed.data : []);
+      const proposed = mailSuggestionsSchema.safeParse("mailFindings" in answer.data ? answer.data.mailFindings : []);
+      const { findings, issues } = mailFindings(mailText, proposed.success ? proposed.data : []);
+      mergedResult.extractedMetadata.mailFindings = findings;
+      mergedResult.issues = [...issues, ...mergedResult.issues];
       // Only metadata belongs to the persisted classification.
       if ("mailFindings" in mergedResult) delete mergedResult.mailFindings;
     }

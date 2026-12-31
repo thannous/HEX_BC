@@ -235,6 +235,10 @@ function splitStatusLabels<T>(placed: readonly PlacedLegendText[], codeOf: (text
 /** Widest blank inside a sample, in text heights: between its dashes, or between the two samples of a row. */
 const SAMPLE_GAP_HEIGHTS = 3;
 
+/** A stroke is only put to the codes of its strip of the sheet, this high (pt): a page has hundreds of thousands of strokes. */
+const ROW_STRIP_PT = 10;
+const stripOf = (up: number) => Math.floor(up / ROW_STRIP_PT);
+
 /** A stroke on a code's row, coloured or a dark one as long as a sample: its extent along the row, in the code's frame. */
 type RowStroke = { id: number; first: number; last: number; color: string };
 
@@ -296,12 +300,19 @@ function legendRowsAlong<T>(model: PageModel, axis: number, codeOf: (text: strin
     return { from: Math.max(code.start - 40 * code.h, ...ends.filter((end) => end <= code.start)), to: code.start };
   });
   const drawn = codes.map((): RowStroke[] => []);
+  // The codes by strip, a whole text height on each side of their row: the test below takes 0.6.
+  const codesAt = new Map<number, number[]>();
+  codes.forEach(({ sign, cu, h }, index) => {
+    for (let strip = stripOf(sign * cu - h); strip <= stripOf(sign * cu + h); strip += 1) codesAt.set(strip, [...codesAt.get(strip) ?? [], index]);
+  });
   model.segments.forEach((segment, id) => {
+    const up0 = sheet.up(segment.x0, segment.y0), up1 = sheet.up(segment.x1, segment.y1), facing = codesAt.get(stripOf((up0 + up1) / 2));
+    if (!facing) return;
     // The segment in the sheet's frame: its extent along the rows (a0..a1) and across them (u0..u1).
     const along0 = sheet.along(segment.x0, segment.y0), along1 = sheet.along(segment.x1, segment.y1);
-    const up0 = sheet.up(segment.x0, segment.y0), up1 = sheet.up(segment.x1, segment.y1);
     const a0 = Math.min(along0, along1), a1 = Math.max(along0, along1), u0 = Math.min(up0, up1), u1 = Math.max(up0, up1);
-    for (const [index, code] of codes.entries()) {
+    for (const index of facing) {
+      const code = codes[index];
       // In the code's own frame (reversed when it reads the other way).
       const first = code.sign > 0 ? a0 : -a1, last = code.sign > 0 ? a1 : -a0;
       const low = code.sign > 0 ? u0 : -u1, high = code.sign > 0 ? u1 : -u0;

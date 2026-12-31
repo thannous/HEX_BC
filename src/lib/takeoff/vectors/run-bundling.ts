@@ -14,7 +14,7 @@ import { ANGLE_SPAN, ANGLE_STEP, BAND_GAP_PT, BAND_MAX_PT, RUN_GAP_PT } from "@/
 import { locateInsulatedStrokes, resolveMonochromeBands, type IndependentRails, type MonochromeBand, type ProjectedStroke as Projected } from "@/lib/takeoff/vectors/pipe-insulation";
 import { outlineBandClusters } from "@/lib/takeoff/vectors/pipe-outlines";
 import { tubeWidth, widthSections, type BoreHints } from "@/lib/takeoff/vectors/pipe-profile";
-import { clipToRun, runSegment } from "@/lib/takeoff/vectors/pipe-strokes";
+import { clipToRun, runSegment, withoutStretches } from "@/lib/takeoff/vectors/pipe-strokes";
 import type { PipeLabel } from "@/lib/takeoff/vectors/vocabulary";
 
 export type RawSegment = { segment: Segment; network: NetworkCode | null; candidates: NetworkCode[]; style: number;
@@ -278,17 +278,6 @@ export function dropParentDoubles(runs: readonly Run[], width: number): Run[] {
       }
       if (t >= run.b) break;
     }
-    if (covered.length === 0) return [run];
-    const pieces: Run[] = [];
-    const keep = (a: number, b: number) => {
-      if (b - a > RUN_GAP_PT) pieces.push({ ...run, a, b, breaks: run.breaks.filter((value) => value > a && value < b) });
-    };
-    let cursor = run.a;
-    for (const [lo, hi] of covered.sort((left, right) => left[0] - right[0])) {
-      if (lo > cursor) keep(cursor, lo);
-      cursor = Math.max(cursor, hi);
-    }
-    keep(cursor, run.b);
-    return pieces;
+    return withoutStretches(run, covered, RUN_GAP_PT);
   });
 }

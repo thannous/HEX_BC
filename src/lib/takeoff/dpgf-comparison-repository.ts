@@ -1,5 +1,6 @@
 import "server-only";
 
+import { estimateVersionItems } from "@/lib/estimates/read-all-items-server";
 import { parseQuantity } from "@/lib/numeric-input/parsers";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { readAllRows } from "@/lib/supabase/read-all";
@@ -92,11 +93,8 @@ export async function listTakeoffDpgfEstimateItems(input: {
   tenantId: string;
   versionId: string;
 }) {
-  // One access check per statement, not one per item: supabase/migrations/20261024130000_read_estimate_version_items.sql.
   // PostgREST orders a function's rows by the selected columns only: created_at is selected for the order.
-  const { data, error } = await readAllRows(() => input.supabase
-    .rpc("read_estimate_version_items",
-      { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true })
+  const { data, error } = await readAllRows(() => estimateVersionItems(input)
     .select(`${ESTIMATE_DPGF_COMPARE_SELECT}, created_at`)
     .eq("item_type", "line")
     .order("position", { ascending: true })

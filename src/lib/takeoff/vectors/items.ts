@@ -85,16 +85,16 @@ export function insulationDesignation(total: Pick<MeasuredNetwork, "network" | "
   return size || held ? [vectorNetworkName(network, subNetwork), "calorifuge", size, held].filter(Boolean).join(" ") : null;
 }
 /** What a line counts: the axes of its pipes, or the edges of a surface, twice the length of a pipe that would be drawn so. */
-export function runsEvidence(count: number, reviewExtent: ReviewExtent | undefined, rest: string) {
+function runsEvidence(count: number, reviewExtent: ReviewExtent | undefined, rest: string) {
   const plural = count > 1 ? "s" : "";
   return reviewExtent === "surface" ? `${count} bord${plural}${rest} Un tuyau a deux bords : n’en retenir qu’un.` : `${count} tronçon${plural} d’axe${rest}`;
 }
 const UNSIZED = "sans taille";
 /** What a line proposed by a card asks of the person who reads it. */
-export const proposalEvidence = (reviewExtent: ReviewExtent | undefined) =>
+const proposalEvidence = (reviewExtent: ReviewExtent | undefined) =>
   (reviewExtent === "proposed" ? " Réseau proposé par l’IA : vérifiez le réseau et que cette conduite est à poser." : "");
 /** What is read along a length held for a reason, material, size and insulation, each with its length: its line prints none of them. */
-export function heldSizesEvidence(runs: readonly NetworkRun[], denominator: number | null) {
+function heldSizesEvidence(runs: readonly NetworkRun[], denominator: number | null) {
   const sizes = new Map<string, { metres: number; insulated: number }>();
   for (const { reviewExtent, material, dn, notation, insulated, length_pt } of runs) {
     if (!isHeldWhole(reviewExtent) || denominator === null) continue;
@@ -107,23 +107,36 @@ export function heldSizesEvidence(runs: readonly NetworkRun[], denominator: numb
   return ` Tailles lues : ${[...sizes].sort(([, left], [, right]) => right.metres - left.metres)
     .map(([size, { metres, insulated }]) => `${size} (${shown(metres)}${insulated > 0 ? `, dont ${shown(insulated)} calorifugés` : ""})`).join(", ")}.`;
 }
-export function bridgeEvidence(runs: readonly NetworkRun[]) {
+function bridgeEvidence(runs: readonly NetworkRun[]) {
   const summary = bridgeSummary(runs.flatMap(run => run.bridges ?? []));
   return summary ? ` Raccords déduits à vérifier — ${summary}.` : "";
 }
-export function materialLegendEvidence(source?: string) {
+function materialLegendEvidence(source?: string) {
   return source ? ` Matière indiquée en légende « ${source} ».` : "";
 }
 /**
  * The part of a length (the runs it counts) whose branches inherit, at a tee, the DN of the pipe they leave (measure.ts
  * rule 21), in its evidence: their drawn length at the scale, rounded once, to the centimetre.
  */
-export function inheritedBranchEvidence(runs: readonly NetworkRun[], denominator: number | null) {
+function inheritedBranchEvidence(runs: readonly NetworkRun[], denominator: number | null) {
   const points = runs.reduce((sum, run) => sum + (run.attached === "inherited" ? run.length_pt : 0), 0);
   const metres = denominator === null ? 0 : pointsToMetres(points, denominator);
   if (metres < 0.005) return "";
   const shown = metres.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   return ` Dont ${shown} m de dérivations au diamètre de la conduite qu’elles quittent, à vérifier.`;
+}
+/** The runs a line counts: a total's, or those of one `part` of it (persistence.ts partOf). */
+type LineRuns = { runs: readonly NetworkRun[]; reviewExtent: ReviewExtent | undefined; scale: string | null; denominator: number | null; part?: string };
+const readAlong = ({ runs, reviewExtent, denominator }: LineRuns) =>
+  `${heldSizesEvidence(runs, denominator)}${inheritedBranchEvidence(runs, denominator)}${bridgeEvidence(runs)}${proposalEvidence(reviewExtent)}`;
+/** The evidence of a length, here and in the lines the worker persists (persistence.ts). */
+export function pipeEvidence(line: LineRuns & { count: number; materialLegend: string | undefined }) {
+  const { count, reviewExtent, materialLegend, scale, part = "" } = line;
+  return `Lecture vectorielle : ${runsEvidence(count, reviewExtent, `${part}, échelle ${scale}.`)}${materialLegendEvidence(materialLegend)}${readAlong(line)}`;
+}
+/** The evidence of the insulation of a length. */
+export function insulationEvidence(line: LineRuns) {
+  return `Lecture vectorielle : tronçons dont le libellé indique un calorifuge${line.part ?? ""}, échelle ${line.scale}.${readAlong(line)}`;
 }
 /**
  * The network of a vector line as its designation prints it: its code (« EU/EV » for EUV), then the sub-network its
@@ -176,7 +189,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
     items.push({
       designation, quantity: round(total.length_m, 2), unit: "ml", category: isAirNetwork(total.network) ? AIR_DUCT_CATEGORY : VECTOR_NETWORK_CATEGORY, source_page: reading.page,
       source_file: sourceFile, confidence,
-      evidence: `Lecture vectorielle : ${runsEvidence(total.runs, total.reviewExtent, `, échelle ${scale}.`)}${materialLegendEvidence(total.materialLegend)}${heldSizesEvidence(runs, denominator)}${inheritedBranchEvidence(runs, denominator)}${bridgeEvidence(runs)}${proposalEvidence(total.reviewExtent)}`,
+      evidence: pipeEvidence({ runs, reviewExtent: total.reviewExtent, count: total.runs, materialLegend: total.materialLegend, scale, denominator }),
     });
     const insulation = insulationDesignation(total), insulated = runs.filter((run) => run.insulated);
     if (insulation) {
@@ -184,7 +197,7 @@ export function vectorItemsWithDoubts(reading: VectorPageReading, sourceFile: st
       items.push({
         designation: insulation, quantity: round(total.insulated_m!, 2), unit: "ml", category: VECTOR_INSULATION_CATEGORY,
         source_page: reading.page, source_file: sourceFile, confidence,
-        evidence: `Lecture vectorielle : tronçons dont le libellé indique un calorifuge, échelle ${scale}.${heldSizesEvidence(insulated, denominator)}${inheritedBranchEvidence(insulated, denominator)}${bridgeEvidence(insulated)}${proposalEvidence(total.reviewExtent)}`,
+        evidence: insulationEvidence({ runs: insulated, reviewExtent: total.reviewExtent, scale, denominator }),
       });
     }
   };

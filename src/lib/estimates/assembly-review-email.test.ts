@@ -85,7 +85,7 @@ describe("the e-mail of the ouvrages that wait for a validation", () => {
 
   it("stops once the provider may have forgotten the key of the first attempt", async () => {
     const io = fixture();
-    await deliverAssemblyReviewEmail(claim, io, env, new Date("2026-12-20T07:00:00Z"));
+    await deliverAssemblyReviewEmail({ ...claim, attempt_count: 2 }, io, env, new Date("2026-12-20T07:00:00Z"));
 
     expect(io.send).not.toHaveBeenCalled();
     expect(io.settle).toHaveBeenCalledExactlyOnceWith({ state: "failed", code: "IDEMPOTENCY_WINDOW_EXPIRED" });

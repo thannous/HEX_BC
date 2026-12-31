@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
  */
 
 export type NewPosteOnPlan = {
-  /** Opens the detail's dialog on the plan shown. */
+  /** Opens the « Nouveau poste » form in the list of postes, on the plan shown. */
   open: () => void;
 };
 
@@ -30,22 +30,22 @@ export function useNewPosteOnPlan() {
 
 /**
  * The pointing a poste just created waits for (CountMarksScope's `armAddFor`): its answer, while the detail shows that
- * poste. Another poste shown drops it: the member who went elsewhere before the pointing started never finds it armed
- * later on a poste they come back to.
+ * poste on the page it was created from. Another poste or page shown drops it: the member who went elsewhere before the
+ * pointing started never finds it armed later on a poste they come back to. The page is compared as it changes only: the
+ * address the detail gives may be shown a render after the pointing was asked.
  */
 export function usePendingPointing(itemId: string, page?: number | null) {
   const [pending, setPending] = useState<{ itemId: string; answerId: string; page?: number } | null>(null);
-  const [shown, setShown] = useState(itemId);
-  if (shown !== itemId) {
-    setShown(itemId);
-    if (pending && pending.itemId.toLowerCase() !== itemId.toLowerCase()) setPending(null);
+  const [shown, setShown] = useState({ itemId, page });
+  if (shown.itemId !== itemId || shown.page !== page) {
+    setShown({ itemId, page });
+    if (pending && (pending.itemId.toLowerCase() !== itemId.toLowerCase() || (pending.page && pending.page !== page))) setPending(null);
   }
-  if (pending?.page && pending.itemId === itemId && page !== pending.page) setPending(null);
   const clear = useCallback(() => setPending(null), []);
   return { armFor: pending && (!pending.page || pending.page === page) && pending.itemId.toLowerCase() === itemId.toLowerCase() ? pending.answerId : null, arm: setPending, clear };
 }
 
-/** The button beside « Ajouter un repère »: it opens the detail's « Ajouter un poste » dialog on this plan. */
+/** The button beside « Ajouter un repère »: it opens the « Nouveau poste » form in the list of postes, on this plan. */
 export function NewPosteButton({ disabled = false }: { disabled?: boolean }) {
   const context = useNewPosteOnPlan();
   if (!context) return null;

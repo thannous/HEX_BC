@@ -39,7 +39,7 @@ type EstimateSendBlockersProps = SendBlockerNavigation & {
   dense?: boolean;
   /**
    * With `dense`, the member's role cannot change the draft: what only leads somewhere stays (lines, register,
-   * approvals), what writes goes (PDF generation, settings, V0 review).
+   * approvals), what writes goes (PDF generation, settings).
    */
   readOnly?: boolean;
   onBeforeGeneratePdf?: () => Promise<boolean>;
@@ -90,7 +90,6 @@ export function EstimateSendBlockerList({
   projectId = null,
   onShowLine,
   onOpenSettings,
-  onOpenVersionZero,
   showForceNote = false,
   collapsible = false,
   dense = false,
@@ -136,8 +135,7 @@ export function EstimateSendBlockerList({
                 <div className="flex flex-wrap justify-end gap-2 empty:hidden">
                   {index === approvalIndex ? approval : null}
                   <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId} validationShown={index === approvalIndex}
-                    onOpenSettings={readOnly ? undefined : onOpenSettings}
-                    onOpenVersionZero={readOnly ? undefined : onOpenVersionZero} />
+                    onOpenSettings={readOnly ? undefined : onOpenSettings} />
                 </div>
               )}
             </li>
@@ -190,8 +188,7 @@ export function EstimateSendBlockerList({
                 <div className="mt-2 flex flex-wrap gap-2 empty:hidden">
                   {index === approvalIndex ? approval : null}
                   <EstimateSendBlockerActions flag={flag} versionId={versionId} projectId={projectId} validationShown={index === approvalIndex}
-                    onOpenSettings={onOpenSettings && ((section) => { setOpen(false); onOpenSettings(section); })}
-                    onOpenVersionZero={onOpenVersionZero && (() => { setOpen(false); onOpenVersionZero(); })} />
+                    onOpenSettings={onOpenSettings && ((section) => { setOpen(false); onOpenSettings(section); })} />
                 </div>
               )}
             </li>

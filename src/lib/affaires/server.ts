@@ -1,5 +1,5 @@
 import { preliminaryOffer } from "@/lib/estimates/preliminary";
-import { loadedEstimateItemsReceipt, readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
+import { estimateVersionItems, loadedEstimateItemsReceipt, readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
 import { readTender, type ProjectType } from "@/lib/affaires/tender-details";
 import { selectInChunks } from "@/lib/supabase/in-chunks";
 import { formatCurrency, normalizeEstimateCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -1005,9 +1005,7 @@ async function readHubLines(context: AffaireContext, projectId: string, versionI
   if (outline) return { data: outline.filter(item => item.item_type === "line"), error: null };
 
   // The exact count and unique ids checked by readAllRows also give the line count.
-  return readAllRows(() => supabase
-    .rpc("read_estimate_version_items", { p_tenant_id: tenantId, p_version_id: versionId },
-      { count: "exact", get: true })
+  return readAllRows(() => estimateVersionItems({ supabase, tenantId, versionId })
     .select("id, item_type, source_provider")
     .eq("item_type", "line"), { concurrency: 4 });
 }
@@ -1456,21 +1454,9 @@ async function fetchAffaireHubPlansSummaryWithContext(
       );
     }
 
-    const defaultPlanFiles = (defaultPlanFilesData ?? []) as Array<{ created_at?: string | null }>;
+    const defaultPlanFiles = defaultPlanFilesData ?? [];
     defaultPlanSetFileCount = defaultPlanFiles.length;
-    defaultPlanSetUpdatedAt = defaultPlanFiles.reduce<string | null>(
-      (latest, file) => {
-        const createdAt = file.created_at ?? null;
-        if (!createdAt) {
-          return latest;
-        }
-        if (!latest || createdAt.localeCompare(latest) > 0) {
-          return createdAt;
-        }
-        return latest;
-      },
-      null,
-    );
+    defaultPlanSetUpdatedAt = defaultPlanFiles.at(-1)?.created_at ?? null;
     const defaultPlanSetLatestJobRow =
       (defaultPlanSetLatestJobResult.data ?? null) as {
         status: string;

@@ -24,9 +24,9 @@ export function rows<T>(r: { data: T[] | null; error: unknown }) {
   return r.data;
 }
 
-export const fields =
+const fields =
   "id, reference, designation, unit, reference_price_validation_id, reference_transport_mode, reference_quantity, unit_price_cents, reference_price_source_date, material, dimensions, standard, updated_at";
-export function active({ supabase, tenantId }: Context) {
+function active({ supabase, tenantId }: Context) {
   return supabase
     .from("products")
     .select(fields, { count: "exact" })
@@ -36,7 +36,11 @@ export function active({ supabase, tenantId }: Context) {
 }
 export async function products(c: Context, list: string[]): Promise<Article[]> {
   const { supabase, tenantId } = c;
-  const found = rows(await read(list, (ids) => active(c).in("id", ids)));
+  const [articles, days] = await Promise.all([
+    read(list, (ids) => active(c).in("id", ids)),
+    getStalePriceDaysForTenant(tenantId, { supabase }),
+  ]);
+  const found = rows(articles);
   const dates = rows(
     await read(
       found.flatMap((p) => p.reference_price_validation_id ?? []),
@@ -49,7 +53,6 @@ export async function products(c: Context, list: string[]): Promise<Article[]> {
     ),
   );
   const byId = new Map(dates.map((d) => [d.id, d.validated_at]));
-  const days = await getStalePriceDaysForTenant(tenantId, { supabase });
   return found.map((p) => {
     const at = byId.get(p.reference_price_validation_id ?? "") ?? p.reference_price_source_date;
     return {
@@ -91,26 +94,19 @@ export async function tree({ supabase, tenantId }: Context, start: string[], up:
 
 // Mirror refresh_estimate_assembly_rollup, including untouched items, sibling
 // kits, hourly rates and rounding per line and child.
-export async function project(c: Context, offers: Tariff[]) {
+export async function project(
+  c: Context,
+  offers: (Pick<Tariff, "product" | "net" | "unit"> & { transport: string | null })[],
+  articles: Article[],
+) {
   const { supabase, tenantId } = c;
-  const net = new Map(offers.map((t) => [t.product, t.net]));
-  if (net.size !== offers.length) throw new Error("Une seule référence par article.");
-  const modes = rows(
-    await read([...net.keys()], (ids) =>
-      supabase
-        .from("products")
-        .select("id,reference_transport_mode", { count: "exact" })
-        .eq("tenant_id", tenantId)
-        .in("id", ids),
-    ),
-  );
+  const byProduct = new Map(offers.map((t) => [t.product, t]));
+  if (byProduct.size !== offers.length) throw new Error("Une seule référence par article.");
   const changedModes = new Set(
-    modes
-      .filter((p) => p.reference_transport_mode !== (offers.find((t) => t.product === p.id)?.transport ?? null))
-      .map((p) => p.id),
+    articles.filter((a) => a.transport !== byProduct.get(a.id)?.transport).map((a) => a.id),
   );
   const affected = rows(
-    await read([...net.keys()], (ids) =>
+    await read([...byProduct.keys()], (ids) =>
       supabase
         .from("estimate_assembly_items")
         .select("id, assembly_id, product_id, unit_cost_ht_cents,source_metadata", { count: "exact" })
@@ -119,27 +115,26 @@ export async function project(c: Context, offers: Tariff[]) {
     ),
   ).filter(
     (p) =>
-      p.unit_cost_ht_cents !== net.get(p.product_id!) ||
+      p.unit_cost_ht_cents !== byProduct.get(p.product_id!)?.net ||
       (changedModes.has(p.product_id!) &&
         typeof p.source_metadata === "object" &&
         p.source_metadata &&
         !Array.isArray(p.source_metadata) &&
         p.source_metadata.k_fo_manual === false),
   );
+  const touched = new Set(affected.map((p) => p.id));
   const direct = new Set(affected.map((p) => p.assembly_id));
   const { all } = await tree(c, [...direct], true);
   const recalculate = new Set(all);
-  const edges = rows(
-    await read(all, (ids) =>
+  const [members, items] = await Promise.all([
+    read(all, (ids) =>
       supabase
         .from("estimate_assembly_members")
         .select("id, parent_assembly_id, child_assembly_id, quantity", { count: "exact" })
         .eq("tenant_id", tenantId)
         .in("parent_assembly_id", ids),
     ),
-  );
-  const parts = rows(
-    await read(all, (ids) =>
+    read(all, (ids) =>
       supabase
         .from("estimate_assembly_items")
         .select(
@@ -149,25 +144,24 @@ export async function project(c: Context, offers: Tariff[]) {
         .eq("tenant_id", tenantId)
         .in("assembly_id", ids),
     ),
-  );
-  const { provisions, error } = await loadSupplyTypeFoProvisions(
-    supabase,
-    tenantId,
-    parts.map((p) => p.supply_type_id),
-  );
-  if (error) throw new Error("Coefficients indisponibles.");
+  ]);
+  const edges = rows(members),
+    parts = rows(items);
   const assemblyIds = [...new Set([...all, ...edges.map((e) => e.child_assembly_id)])];
-  const assemblies = rows(
-    await read(assemblyIds, (ids) =>
+  const [{ provisions, error }, kits, labor] = await Promise.all([
+    loadSupplyTypeFoProvisions(
+      supabase,
+      tenantId,
+      parts.map((p) => p.supply_type_id),
+    ),
+    read(assemblyIds, (ids) =>
       supabase
         .from("estimate_assemblies")
         .select("id,name,ds_cents", { count: "exact" })
         .eq("tenant_id", tenantId)
         .in("id", ids),
     ),
-  );
-  const roles = rows(
-    await read(
+    read(
       parts.flatMap((l) => (l.h_mo && l.labor_role_id ? [l.labor_role_id] : [])),
       (ids) =>
         supabase
@@ -176,7 +170,10 @@ export async function project(c: Context, offers: Tariff[]) {
           .eq("tenant_id", tenantId)
           .in("id", ids),
     ),
-  );
+  ]);
+  if (error) throw new Error("Coefficients indisponibles.");
+  const assemblies = rows(kits),
+    roles = rows(labor);
   const rates = new Map(roles.map((r) => [r.id, r.hourly_rate_cents]));
   const current = new Map(assemblies.map((a) => [a.id, a.ds_cents]));
   const byParent = Map.groupBy(edges, (e) => e.parent_assembly_id);
@@ -191,18 +188,15 @@ export async function project(c: Context, offers: Tariff[]) {
     const lines = byKit.get(id) ?? [];
     for (const p of lines) {
       if (p.h_mo && p.labor_role_id && !rates.has(p.labor_role_id)) throw new Error("Taux horaire inaccessible.");
-      if (
-        p.product_id &&
-        net.has(p.product_id) &&
-        (!p.unit || !areSupplierUnitsCompatible(p.unit, offers.find((t) => t.product === p.product_id)?.unit))
-      )
+      const offer = p.product_id ? byProduct.get(p.product_id) : undefined;
+      if (offer && (!p.unit || !areSupplierUnitsCompatible(p.unit, offer.unit)))
         throw new Error("Unité de l’ouvrage à vérifier.");
     }
     const updated = lines.map((line) => {
       const { source_metadata, ...item } = line;
       const p = { ...item, h_mo: line.h_mo ?? 0 };
-      const offer = offers.find((t) => t.product === p.product_id);
-      if (!offer || !affected.some((item) => item.id === p.id)) return p;
+      const offer = p.product_id ? byProduct.get(p.product_id) : undefined;
+      if (!offer || !touched.has(p.id)) return p;
       const factor =
         p.cost_type === "labor"
           ? p.k_fo

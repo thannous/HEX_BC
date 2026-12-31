@@ -11,10 +11,9 @@ import {
 } from "@/lib/takeoff/errors";
 import {
   inspectPlanSetResourceBudget,
-  PLAN_SET_MAX_FILES,
   PLAN_SET_MAX_TOTAL_SIZE_BYTES,
 } from "@/lib/takeoff/plans";
-import { TAKEOFF_PLAN_SET_LEVEL } from "@/lib/takeoff/job-creation-input";
+import { TAKEOFF_LEVEL_C } from "@/lib/takeoff/processing-context";
 
 export async function resolvePlanSetSourceFile(input: {
   supabase: AuthenticatedTakeoffContext["supabase"];
@@ -22,20 +21,17 @@ export async function resolvePlanSetSourceFile(input: {
   planSetId: string;
   jobId: string;
   maxPages: number;
-  selectedFileIds?: string[];
+  selectedFileIds: string[];
   /** A request read plan by plan: the page limit is each plan's (each is read by its own job), not the selection's. */
   pagesPerPlan?: boolean;
 }) {
-  const { data, error } = await readAllRows(() => {
-    let query = input.supabase
+  const { data, error } = await readAllRows(() => input.supabase
     .from("plan_files")
     .select("file_path, file_name, file_type, file_size_bytes, page_count, id, metadata", { count: "exact" })
     .eq("tenant_id", input.tenantId)
     .eq("plan_set_id", input.planSetId)
-    .order("created_at", { ascending: true });
-    if (input.selectedFileIds) query = query.in("id", input.selectedFileIds);
-    return query;
-  });
+    .in("id", input.selectedFileIds)
+    .order("created_at", { ascending: true }));
 
   if (error) {
     throw mapSupabaseError(error, "Impossible de charger les fichiers du jeu de plans.");
@@ -70,12 +66,12 @@ export async function resolvePlanSetSourceFile(input: {
       message: "Le jeu de plans ne contient aucun fichier.",
       retryable: false,
       jobId: input.jobId,
-      level: TAKEOFF_PLAN_SET_LEVEL,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
   const resourceBudget = inspectPlanSetResourceBudget(planFiles, {
-    selection: !!input.selectedFileIds,
+    selection: true,
     maxPages: input.maxPages,
     pagesPer: input.pagesPerPlan ? "file" : "set",
   });
@@ -87,7 +83,7 @@ export async function resolvePlanSetSourceFile(input: {
       details: {
         violation: resourceBudget.violation,
         file_count: resourceBudget.fileCount,
-        max_file_count: input.selectedFileIds ? PLAN_SELECTION_LIMIT : PLAN_SET_MAX_FILES,
+        max_file_count: PLAN_SELECTION_LIMIT,
         total_size_bytes: resourceBudget.totalSizeBytes,
         max_total_size_bytes: PLAN_SET_MAX_TOTAL_SIZE_BYTES,
         known_page_count: resourceBudget.knownPageCount,
@@ -96,7 +92,7 @@ export async function resolvePlanSetSourceFile(input: {
       },
       retryable: false,
       jobId: input.jobId,
-      level: TAKEOFF_PLAN_SET_LEVEL,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 
@@ -120,7 +116,7 @@ export async function resolvePlanSetSourceFile(input: {
       message: "Le jeu de plans ne référence aucun fichier stocke.",
       retryable: false,
       jobId: input.jobId,
-      level: TAKEOFF_PLAN_SET_LEVEL,
+      level: TAKEOFF_LEVEL_C,
     });
   }
 

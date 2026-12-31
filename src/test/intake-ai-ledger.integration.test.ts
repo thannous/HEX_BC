@@ -13,7 +13,7 @@ import { E2E_SECRET_STORE } from "@/lib/ai/access/secret-store";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { recoverIntakeAnalysisLaunch } from "@/lib/workflows/intake-launch-recovery";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 const deferred: Array<() => Promise<void>> = [];
 let session: SupabaseClient<Database>;

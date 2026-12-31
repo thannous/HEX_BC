@@ -11,7 +11,8 @@ import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
 import { acceptOnPlan, readOwnedVersions, seedItemSendAffaire } from "../e2e/army/takeoff/poste-send-support";
 import { querySql } from "../e2e/army/local/calculation-gate-support";
-import { runLocalSupabaseCi, assertLoopbackSupabaseUrl } from "../src/test/local-supabase-ci";
+import { runLocalSupabaseCi } from "../src/test/local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "../src/test/local-supabase-status";
 import { createLocalCiEnvironment } from "../src/test/supabase-cli";
 import { assertLocalAppPortAvailable, reserveAppPort } from "./tester-army/app-port";
 

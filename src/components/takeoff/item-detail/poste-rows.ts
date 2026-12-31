@@ -12,7 +12,10 @@ import { MANUAL_POSTE_REASON } from "@/lib/takeoff/manual-poste-contracts";
  */
 export type ItemDetailPosteRow = { itemId: string; label: string; state: string; sign: StateSignKind | null; quantity: string | null;
   plans?: number;
-  /** A poste the member added on this plan (« Nouveau poste »): said under its quantity, « à la main ». */
+  /**
+   * A poste the member added on this plan (« Nouveau poste »): said under its quantity, « à la main ». A poste of the DPGF
+   * used on a plan (« Utiliser ») is not one, though its answer there carries the same reason.
+   */
   manual?: boolean; unit?: string | null; waitingUnit?: string | null };
 
 /** The sign of an item's state: validated once accepted, entered by hand, to decide, or failed. */
@@ -59,7 +62,7 @@ export function posteRows({ shownLines, analysis, fresh, evidence, listTotal, sh
       unit: entry.expectedUnit,
       waitingUnit: !quantity && !entry.entry && entry.decision !== "set_aside" && entry.readings.some(({ answer, planKey }) =>
         answer?.reasonCode === MANUAL_POSTE_REASON && planKey === plan) ? entry.expectedUnit : null,
-      manual: entry.readings.some(({ answer }) => answer?.reasonCode === MANUAL_POSTE_REASON),
+      manual: entry.origin === "manual" && entry.readings.some(({ answer }) => answer?.reasonCode === MANUAL_POSTE_REASON),
       sign: earlier ? null : itemDetailPosteSign(entry, Boolean(analysis) || showPosteDecision) };
   });
   // « N à décider » only when the whole list is read: a count of the pages read so far would mislead.

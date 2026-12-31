@@ -190,7 +190,7 @@ export function ColumnsPanel({ inspection }: Readonly<{ inspection: CostingWorkb
 
       {missing.length > 0 && unrecognised.length > 0 ? (
         <div className="space-y-1">
-          <SuggestButton label="Proposer les colonnes" withAi loading={loading} disabled={busy} describedBy={describedBy} onClick={() => void suggest()} />
+          <SuggestButton label="Proposer les colonnes" loading={loading} disabled={busy} describedBy={describedBy} onClick={() => void suggest()} />
           {error ? <p role="alert" className="text-xs font-medium text-danger">{error}</p> : null}
           {outcome ? <SuggestionStatus status={outcome.status} message={outcome.message} /> : null}
           {outcome && suggestions.size === 0 ? <p className="text-xs text-muted-foreground">Aucun en-tête du classeur ne correspond à une colonne absente.</p> : null}

@@ -98,7 +98,7 @@ function useEditor(input: typeof scope & { reload: number }) {
   });
   useEstimateEditorReadController({
     ...input, readState, reloadToken: input.reload + sync.meta.reloadToken,
-    isLaborSplitEnabled: false, autoOpenVersionZero: false,
+    isLaborSplitEnabled: false,
     handlers: {
       getCurrentVersion: getVersion, isRecoveryRequired: sync.meta.isReadRecoveryRequired,
       clearSuggestions: noOp, apply: (prepared) => { owner.document.acceptRead(prepared); },

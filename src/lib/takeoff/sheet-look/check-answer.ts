@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { answerAs } from "@/lib/ai/json-answer";
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { PIPE_NETWORK_CODES, type PipeNetworkCode } from "@/lib/takeoff/trade-keys";
 import { includedDesignation } from "@/lib/takeoff/vectors/alternatives";
@@ -80,16 +81,10 @@ function verdictOf({ reponse, sur }: Said, { network, strokes }: Piece): Verdict
 
 /** The doubts of an answer, or null when the text is no answer to the request. A number that was not asked is dropped. */
 export function readCheckAnswer(text: string, { pieces, counted_m }: Pick<CheckPlan, "pieces" | "counted_m">): CheckResult | null {
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const answer = checkAnswerSchema.safeParse(value);
-  if (!answer.success) return null;
+  const answer = answerAs(checkAnswerSchema, text);
+  if (!answer) return null;
   const said = new Map<number, Said[]>();
-  for (const one of answer.data.avis) for (const n of one.n) said.set(n, [...(said.get(n) ?? []), one]);
+  for (const one of answer.avis) for (const n of one.n) said.set(n, [...(said.get(n) ?? []), one]);
   if (pieces.filter(({ n }) => !said.has(n)).length > MOST_MISSING * pieces.length) return null;
   const verdicts = pieces.map((piece): { piece: Piece; verdict: Verdict } => {
     const [first, ...rest] = (said.get(piece.n) ?? []).map((one) => verdictOf(one, piece));

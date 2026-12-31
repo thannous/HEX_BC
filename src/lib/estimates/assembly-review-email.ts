@@ -1,11 +1,14 @@
 import "server-only";
 
-import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
+import type { CreateEmailOptions } from "resend";
 
 import {
   areNoticeEmailsEnabled, countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, NOTICE_STALE_AFTER_MS,
   readNoticeEmailConfiguration, type NoticeEmailDrain,
 } from "@/lib/email/notice-email";
+import {
+  isRefusedByProvider, NOTICE_IDEMPOTENCY_WINDOW_MS, sendNoticeEmail, type SendNoticeEmail,
+} from "@/lib/email/notice-email-send";
 import { isOneMailbox, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
 import { ASSEMBLIES_AWAITING_REVIEW_HREF, assemblyReviewWords } from "@/lib/estimates/assembly-review";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -22,21 +25,15 @@ type Settlement =
 
 type DeliveryIO = {
   settle: (result: Settlement) => Promise<void>;
-  send: (message: CreateEmailOptions, key: string) => Promise<{
-    data: { id: string } | null;
-    error: Pick<ErrorResponse, "name" | "statusCode"> | null;
-  }>;
+  send: SendNoticeEmail;
 };
 
 export type AssemblyReviewEmailDrain = NoticeEmailDrain & { queued: number };
 
 const RETRY_DELAYS_SECONDS = [60, 300, 900, 3_600, 14_400] as const;
 const MAX_ATTEMPTS = 6;
-// Resend retains the key for 24 hours: a later attempt could send the message twice.
-const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1_000;
 // Queued before the notices were turned off: closed without a send when they are on again, and nothing to alert about.
 const STALE_CODE = "NOTICE_STALE";
-const SEND_TIMEOUT_MS = 15_000;
 // The sweep that sends these e-mails recovers other work after them: the rest of the queue waits for the next one.
 const DRAIN_BUDGET_MS = 30_000;
 
@@ -77,7 +74,8 @@ export async function deliverAssemblyReviewEmail(
   };
   const age = now.getTime() - Date.parse(claim.created_at);
   if (age >= NOTICE_STALE_AFTER_MS) return settle({ state: "failed", code: STALE_CODE });
-  if (age >= IDEMPOTENCY_WINDOW_MS) {
+  // The provider can only know the key from an earlier attempt, made at the soonest when the e-mail was queued.
+  if (claim.attempt_count > 1 && age >= NOTICE_IDEMPOTENCY_WINDOW_MS) {
     return settle({ state: "failed", code: "IDEMPOTENCY_WINDOW_EXPIRED" });
   }
   if (!isOneMailbox(claim.recipient_email)) {
@@ -107,7 +105,7 @@ export async function deliverAssemblyReviewEmail(
     return settle({ state: "failed", code: "PROVIDER_IDEMPOTENCY_CONFLICT" });
   }
   if (response.error?.name === "rate_limit_exceeded") return settle(retryOrStop(claim, now, "PROVIDER_RATE_LIMITED"));
-  if (response.error?.statusCode && [400, 401, 403, 404, 422].includes(response.error.statusCode)) {
+  if (isRefusedByProvider(response.error)) {
     return settle({ state: "failed", code: "PROVIDER_REJECTED" });
   }
   return settle(retryOrStop(claim, now, "PROVIDER_OUTCOME_UNKNOWN"));
@@ -147,7 +145,9 @@ async function sendDueReviewEmails(options: { limit?: number; clock?: () => numb
 
   const limit = Math.max(1, Math.min(options.limit ?? 10, 50));
   const deadline = clock() + DRAIN_BUDGET_MS;
-  for (let index = 0; index < limit && clock() < deadline; index += 1) {
+  // Without a configuration nothing is claimed: a claim is an attempt, and none could reach the provider.
+  const configured = isNoticeEmailConfigured(process.env);
+  for (let index = 0; configured && index < limit && clock() < deadline; index += 1) {
     const { data, error } = await client.rpc("claim_assembly_review_email");
     if (error) throw new Error("Impossible de réserver le courriel des ouvrages à valider.");
     const row = data?.[0];
@@ -166,10 +166,7 @@ async function sendDueReviewEmails(options: { limit?: number; clock?: () => numb
         });
         if (error) throw new Error("Impossible d’enregistrer la livraison du courriel des ouvrages à valider.");
       },
-      send: (message, key) => new Resend(process.env.RESEND_API_KEY?.trim()).emails.send(message, {
-        idempotencyKey: key,
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-      }),
+      send: sendNoticeEmail,
     }, process.env, new Date(clock()));
     if (outcome.state === "failed" && outcome.code !== STALE_CODE) {
       countGivenUp(report.givenUp, outcome.code);
@@ -180,7 +177,7 @@ async function sendDueReviewEmails(options: { limit?: number; clock?: () => numb
   // The queue is out of reach here, and an e-mail between two attempts is not claimed. The ouvrages themselves say
   // whether anything waits: no e-mail stays queued without one (queue_assembly_review_emails withdraws it), and one
   // whose e-mail was given up still waits for a validation nobody was told about.
-  if (!isNoticeEmailConfigured(process.env)) {
+  if (!configured) {
     const { data, error } = await client.from("estimate_assemblies").select("id").in("review_state", ["draft", "review"]).limit(1);
     if (error) throw new Error("Impossible de lire les ouvrages à valider.");
     report.configurationMissing = data.length > 0;

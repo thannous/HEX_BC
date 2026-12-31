@@ -2,8 +2,6 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { ColumnHeaderHelp } from "@/components/estimates/components/ColumnHeaderHelp";
-import { JourneyHelp } from "@/components/journey/JourneyPage";
 import { EmptyState } from "@/components/layout/empty-state";
 import { ErrorState } from "@/components/layout/error-state";
 import { Alert } from "@/components/ui/alert";
@@ -51,18 +49,5 @@ describe("what a screen folds away", () => {
     expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(["Anomalies", "Écart"]);
     rerender(<DefinitionList hideZeros items={[{ term: "Écartés", value: 0 }]} />);
     expect(container).toBeEmptyDOMElement();
-  });
-
-  it("opens a column's help from its header", async () => {
-    render(<ColumnHeaderHelp label="K FO" tooltip="Coefficient de vente de la fourniture." />);
-    await userEvent.click(screen.getByRole("button", { name: "Aide : K FO" }));
-    expect(await screen.findByText("Coefficient de vente de la fourniture.")).toBeVisible();
-  });
-
-  it("opens the journey's help", async () => {
-    render(<JourneyHelp summary="Comment s’organise un métré ?"><p>Préparer, puis vérifier.</p></JourneyHelp>);
-    expect(screen.getByText("Préparer, puis vérifier.")).not.toBeVisible();
-    await userEvent.click(screen.getByRole("button", { name: "Comment s’organise un métré ?" }));
-    expect(screen.getByText("Préparer, puis vérifier.")).toBeVisible();
   });
 });

@@ -73,12 +73,16 @@ export function RegisterFiltersBar({
     activeFilters.push({ key: "revalidation", label: "Revalidation requise", clear: { revalidationRequired: false } });
   }
   const hasDetailedFilters = activeFilters.length > 0;
+  // Alone, the blocking view is said by its chip; combined, it is one of the filters to remove.
+  if (filterBlockingOnly && hasDetailedFilters) {
+    activeFilters.unshift({ key: "blocking", label: "Bloquants", clear: { blockingOnly: false } });
+  }
   const quickFilter = !filterSeverity && !filterRevalidationRequired && !filterBlockingOnly && !closedOnly;
   const clearDetailedFilters = { closedOnly: false, blockingOnly: false, search: "", status: null, severity: null, kind: null, revalidationRequired: false, cursor: null };
 
   const openKind = quickFilter && !search && filterStatus === "open" ? filterKind : "";
   const view = !hasActiveFilters ? "all"
-    : filterBlockingOnly ? (hasDetailedFilters ? null : "blocking")
+    : filterBlockingOnly ? "blocking"
     : closedOnly ? "closed"
     : openKind || null;
 

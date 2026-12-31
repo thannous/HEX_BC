@@ -99,13 +99,13 @@ describe("ensureTakeoffApplyDraftLock", () => {
   });
 
   // Review of #499, point 3: an acquisition whose answer was lost may have granted the lease; the caller must know.
-  it("says an acquisition was sent when its answer is lost, apart from a lock another member holds", async () => {
+  it("asks the caller to release an acquisition whose answer is lost, apart from a lock another member holds", async () => {
     const notFoundError = Object.assign(new Error("Lock absent"), { status: 404 });
     renewEstimateDraftLockMock.mockRejectedValue(notFoundError);
     isEstimateApiErrorMock.mockImplementation((error) => error === notFoundError);
     acquireEstimateDraftLockMock.mockRejectedValue(new TypeError("Failed to fetch"));
     await expect(ensureTakeoffApplyDraftLock(VERSION_ID)).resolves.toEqual({
-      acquired: false, shouldRelease: false, errorMessage: "Impossible d'acquérir le verrou de brouillon.",
+      acquired: false, shouldRelease: true, errorMessage: "Impossible d'acquérir le verrou de brouillon.",
       acquireAttempted: true, acquisition: 3,
     });
     acquireEstimateDraftLockMock.mockResolvedValue({ acquired: false, lock: { isOwnedByCurrentUser: false, holderName: "Membre B" } });
@@ -127,7 +127,7 @@ describe("ensureTakeoffApplyDraftLock", () => {
       const taking = ensureTakeoffApplyDraftLock(VERSION_ID, { timeoutMs: 15_000 });
       await vi.advanceTimersByTimeAsync(15_000);
       await expect(taking).resolves.toMatchObject({
-        acquired: false, errorMessage: expect.stringContaining("Le serveur n’a pas répondu à temps"),
+        acquired: false, shouldRelease: true, errorMessage: expect.stringContaining("Le serveur n’a pas répondu à temps"),
         acquireAttempted: true, acquisition: 3,
       });
     });
@@ -139,7 +139,7 @@ describe("ensureTakeoffApplyDraftLock", () => {
       renewEstimateDraftLockMock.mockReturnValue(new Promise((_resolve, reject) => { refuse = reject; }));
       const taking = ensureTakeoffApplyDraftLock(VERSION_ID, { timeoutMs: 15_000 });
       await vi.advanceTimersByTimeAsync(15_000);
-      await expect(taking).resolves.toMatchObject({ acquired: false, acquireAttempted: false });
+      await expect(taking).resolves.toMatchObject({ acquired: false, shouldRelease: false, acquireAttempted: false });
       refuse(missing);
       await vi.advanceTimersByTimeAsync(0);
       expect(acquireEstimateDraftLockMock).not.toHaveBeenCalled();

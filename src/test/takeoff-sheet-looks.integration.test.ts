@@ -41,7 +41,7 @@ import { penId } from "@/lib/takeoff/vectors/review-questions.test-utils";
 import { buildTakeoffVectorPersistence } from "@/lib/takeoff/vectors/worker-persistence-server";
 import { readTakeoffVectorPages, type VectorPageOutcome } from "@/lib/takeoff/vectors/worker-server";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 // The card of a sheet, from its route to the reading that uses it: a real PostgreSQL, PostgREST and Storage, the real adapter
 // of the member's key, and a provider that answers here. Ways it could lie:

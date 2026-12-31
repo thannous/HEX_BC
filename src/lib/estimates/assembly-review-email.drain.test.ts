@@ -74,14 +74,24 @@ describe("the sweep's turn for the ouvrages that wait for a validation", () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith("assembly_review.email.migration_missing");
   });
 
-  it("says the configuration is missing when it cannot write the e-mail, and keeps it for a later attempt", async () => {
+  // A claim counts as an attempt: made without a configuration, it would say of a key the provider never saw that it is old.
+  it("says the configuration is missing when it cannot write the e-mail, and leaves it unclaimed", async () => {
     vi.stubEnv("MERGEONE_TAKEOFF_EMAIL_ORIGIN", "");
     library(true);
-    const settled = database([row(1)]);
+    const rows = [row(1)];
+    const settled = database(rows, 1);
 
-    expect(await drainAssemblyReviewEmails()).toEqual({ ...HEALTHY, queued: 1, claimed: 1, configurationMissing: true });
+    expect(await drainAssemblyReviewEmails()).toEqual({ ...HEALTHY, queued: 1, claimed: 0, configurationMissing: true });
     expect(send).not.toHaveBeenCalled();
-    expect(settled[0]).toMatchObject({ p_state: "pending", p_code: "DELIVERY_CONFIGURATION_UNAVAILABLE" });
+    expect(settled).toEqual([]);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("sends late, on its first attempt, an e-mail that waited longer than the provider keeps a key", async () => {
+    const settled = database([{ ...row(1), created_at: new Date(Date.now() - 48 * 3_600_000).toISOString() }]);
+
+    expect(await drainAssemblyReviewEmails()).toEqual({ ...HEALTHY, queued: 1, claimed: 1 });
+    expect(settled.map((entry) => entry.p_state)).toEqual(["sent"]);
   });
 
   // Between two attempts the sweep claims nothing: a green one there would close the alert of a lasting failure.
@@ -99,8 +109,8 @@ describe("the sweep's turn for the ouvrages that wait for a validation", () => {
   it("reports by code the e-mails it gives up, without failing the others", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     send.mockResolvedValueOnce({ data: null, error: { name: "validation_error", statusCode: 422 } });
-    const old = new Date(Date.now() - 27 * 3_600_000).toISOString();
-    const settled = database([row(1), row(2), { ...row(3), created_at: old }, { ...row(4), created_at: old }]);
+    const old = { attempt_count: 2, created_at: new Date(Date.now() - 27 * 3_600_000).toISOString() };
+    const settled = database([row(1), row(2), { ...row(3), ...old }, { ...row(4), ...old }]);
 
     expect(await drainAssemblyReviewEmails()).toEqual({ ...HEALTHY, queued: 4, claimed: 4,
       givenUp: { PROVIDER_REJECTED: 1, IDEMPOTENCY_WINDOW_EXPIRED: 2 } });

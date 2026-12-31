@@ -14,30 +14,16 @@ export type BreadcrumbItem = {
  * Trail of parent pages, at the top of the page at every width (the shell's status bar shows none). On small screens
  * only a back link to the closest parent is shown, so long names never push the page sideways.
  */
-export function Breadcrumbs({
-  items,
-  className,
-  pageTitle,
-  keepCurrentOnMobile = false,
-}: {
-  items: BreadcrumbItem[];
-  className?: string;
-  /** An adjacent heading can already name the current page. */
-  pageTitle?: React.ReactNode;
-  keepCurrentOnMobile?: boolean;
-}) {
-  const endsAtHeading = typeof pageTitle === "string" && items.at(-1)?.label === pageTitle;
-  const trail = endsAtHeading ? items.slice(0, -1) : items;
-  if (!trail.length) return null;
+export function Breadcrumbs({ items, className }: { items: BreadcrumbItem[]; className?: string }) {
+  if (!items.length) return null;
 
-  const parentIndex = items.slice(0, -1).findLastIndex(item => item.href);
-  const parent = items[parentIndex];
+  const parent = items.slice(0, -1).findLast((item) => item.href);
   const linkClass =
     "rounded-control px-1 py-1 transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring";
 
   return (
     <nav aria-label="Fil d'Ariane" className={cn("min-w-0 text-sm text-muted-foreground", className)}>
-      {parent?.href && !keepCurrentOnMobile ? (
+      {parent?.href ? (
         <Link
           href={parent.href}
           onNavigate={parent.onNavigate}
@@ -47,22 +33,12 @@ export function Breadcrumbs({
           <span className="truncate">{parent.label}</span>
         </Link>
       ) : null}
-      {/* Keep the original indices: when the heading names the page, the last parent is still a link. */}
-      <ol className={cn("-ms-1 min-w-0 items-center", parent && !keepCurrentOnMobile ? "hidden sm:flex" : "flex")}>
-        {trail.map((item, index) => {
+      <ol className={cn("-ms-1 min-w-0 items-center", parent ? "hidden sm:flex" : "flex")}>
+        {items.map((item, index) => {
           const isLast = index === items.length - 1;
           return (
-            <li
-              key={`${item.label}-${index}`}
-              className={cn("flex min-w-0 items-center", isLast && "shrink-[0.25]",
-                keepCurrentOnMobile && index < parentIndex && "hidden sm:flex")}
-            >
-              {index > 0 ? (
-                <span aria-hidden="true"
-                  className={cn("shrink-0 px-1 text-subtle-foreground", keepCurrentOnMobile && index === parentIndex && "hidden sm:block")}>
-                  /
-                </span>
-              ) : null}
+            <li key={`${item.label}-${index}`} className={cn("flex min-w-0 items-center", isLast && "shrink-[0.25]")}>
+              {index > 0 ? <span aria-hidden="true" className="shrink-0 px-1 text-subtle-foreground">/</span> : null}
               {item.href && !isLast ? (
                 <Link href={item.href} onNavigate={item.onNavigate} className={cn(linkClass, "max-w-56 truncate")}>
                   {item.label}

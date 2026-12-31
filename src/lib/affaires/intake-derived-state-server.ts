@@ -119,9 +119,9 @@ export async function refreshAffaireBriefFromDocuments(input: {
   const needsLaunch = async () => guardedEdit && await readIntakeBriefState(project.id, service) !== "legacy";
   if ((guardedEdit && (snapshot.pricing_notes || snapshot.register_decisions)) || await needsLaunch()) return syncGaps();
 
+  const existing = await fetchAffaireBriefForProject({ supabase: input.supabase, projectId: project.id });
   if (input.reuseBriefForConfirmation && planSync?.syncedDocumentCount === 0 && planSync.removedDocumentCount === 0 &&
       !missingPieces.some((piece) => piece.code === "missing_plans")) {
-    const existing = await fetchAffaireBriefForProject({ supabase: input.supabase, projectId: input.project.id });
     const generatedAt = Date.parse(existing?.draft.lastGeneratedAt ?? "");
     const current = Number.isFinite(generatedAt) && uploadedDocuments.every((document) => {
       const classifiedAt = Date.parse(document.classified_at ?? document.updated_at);
@@ -134,7 +134,6 @@ export async function refreshAffaireBriefFromDocuments(input: {
     }
   }
 
-  const existing = await fetchAffaireBriefForProject({ supabase: input.supabase, projectId: project.id });
   // Another lot may have published while a historical worker was interrupted.
   // A current receipt lets that worker finish without replacing the newer publication.
   let published = existing?.draft ?? null;
@@ -178,8 +177,7 @@ export async function refreshAffaireBriefFromDocuments(input: {
       expectedBriefUpdatedAt: snapshot.brief_updated_at, leaseToken: input.claim?.leaseToken ?? null,
     });
   }
-  await syncAffaireRegisterMissingPieces({ supabase: input.supabase, project, missingPieces, actorUserId: input.actorUserId });
-  await syncAffairePlanGap({ projectId: project.id, actorUserId: input.actorUserId });
+  await syncGaps();
   return published;
 }
 

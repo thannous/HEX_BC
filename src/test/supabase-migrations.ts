@@ -125,13 +125,9 @@ function validateMigrationManifest(
   files: string[],
   errors: string[]
 ) {
-  const manifestPath = path.join(
-    rootDirectory,
-    "supabase",
-    "migrations.manifest.json"
-  );
+  const manifestPath = path.join(rootDirectory, MANIFEST_PATH);
   if (!fs.existsSync(manifestPath)) {
-    errors.push("supabase/migrations.manifest.json is missing");
+    errors.push(`${MANIFEST_PATH} is missing`);
     return;
   }
 

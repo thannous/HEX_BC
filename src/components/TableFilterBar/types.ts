@@ -74,13 +74,10 @@ export type TableFilterBarProps<T extends Record<string, unknown>> = {
   onDataChange: (filteredData: T[]) => void;
 
   search?: SearchConfig;
-  filters?: FilterConfig[];
   sortOptions?: SortOption[];
 
   showResultCount?: boolean;
   resultCountLabel?: string;
-
-  defaultSort?: SortState;
 };
 
 export type UseTableFilterReturn<T> = {
@@ -92,11 +89,7 @@ export type UseTableFilterReturn<T> = {
   setSearchValue: (value: string) => void;
   isSearchPending: boolean;
 
-  filterState: FilterState;
-  setFilter: (key: string, value: FilterValue) => void;
-  clearFilter: (key: string) => void;
   clearAllFilters: () => void;
-  activeFilterCount: number;
 
   sortState: SortState;
   setSort: (key: string, direction?: SortDirection) => void;

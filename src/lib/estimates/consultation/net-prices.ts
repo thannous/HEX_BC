@@ -4,7 +4,7 @@ import { normalizeMeasurementUnit } from "@/lib/units/normalize";
 import { isValidDateOnly } from "@/lib/date-only";
 import { maxPriceValidTo } from "@/lib/catalogue/price-validity";
 import { areSupplierUnitsCompatible } from "../supplier-offer-units";
-import { basisOf, offerCents, packMatches, type Batch } from "./drafts";
+import { basisOf, offerCents, packMatches, pricedAsRequested, type Batch } from "./drafts";
 import type { Need } from "./needs";
 
 export type Part = {
@@ -154,11 +154,33 @@ export function productOf(line: Batch["lines"][number], needs?: Need[]) {
   return ids.size === 1 ? (need.lines[0].productId ?? undefined) : undefined;
 }
 
+/** What a request states about an article. Validating a price changes the article's revision, not this. */
+export const articleBasis = (a: Article) => JSON.stringify([a.reference, a.designation, a.unit, a.details]);
+
+/** The current unit price of a need. A kit, or lines at different prices, is weighted by the quantities of its lines. */
+export function estimatePrice(need: Need | undefined) {
+  if (!need?.lines.length || need.lines.some((l) => l.cost.cents == null)) return null;
+  const [{ cost }] = need.lines;
+  if (need.kind !== "Kit" && need.lines.every((l) => l.cost.cents === cost.cents)) return cost.cents;
+  if (!need.estimate || need.lines.some((l) => l.quantity == null)) return null;
+  return need.lines
+    .reduce((sum, l) => sum.plus(new Decimal(l.cost.cents!).mul(l.quantity!)), new Decimal(0))
+    .div(need.estimate)
+    .toNumber();
+}
+
+const sellerKey = (name: string) => name.trim().toLocaleLowerCase("fr");
+// The screens look up a supplier for each line and each option. A loaded directory is never mutated.
+const sellerIndexes = new WeakMap<Book["sellers"], Map<string, Book["sellers"]>>();
+
 export function sellerFor(book: Book, name: string) {
-  const matches = book.sellers.filter(
-    (s) => s.name.trim().toLocaleLowerCase("fr") === name.trim().toLocaleLowerCase("fr"),
-  );
-  return matches.length === 1 ? matches[0] : undefined;
+  let index = sellerIndexes.get(book.sellers);
+  if (!index) {
+    index = Map.groupBy(book.sellers, (s) => sellerKey(s.name));
+    sellerIndexes.set(book.sellers, index);
+  }
+  const matches = index.get(sellerKey(name));
+  return matches?.length === 1 ? matches[0] : undefined;
 }
 
 export function evaluateOffer(batch: Batch, row: number, col: number, book: Book, today: string, needs?: Need[]) {
@@ -182,13 +204,9 @@ export function evaluateOffer(batch: Batch, row: number, col: number, book: Book
           ? "Offre expirée ou date incorrecte"
           : !packMatches(l.quantity, a.pack)
             ? "Lot à vérifier"
-            : (r.kind && r.kind !== "supply") ||
-                a.unitOnly ||
-                l.provisional ||
-                a.ref ||
-                a.title !== l.title ||
-                a.details !== l.details ||
-                (needs && l.quantity !== l.estimate)
+            : !pricedAsRequested(l, a, r.kind) ||
+                // A price per kit has no line of its own in the estimate.
+                (needs && (l.quantity !== l.estimate || needs.find((n) => n.key === l.key)?.kind === "Kit"))
               ? "À rapprocher"
               : "";
   const catalogueIssue =
@@ -198,7 +216,8 @@ export function evaluateOffer(batch: Batch, row: number, col: number, book: Book
       ? "Chantier seul"
       : !product?.unit || !l.unit || !areSupplierUnitsCompatible(product.unit, l.unit)
         ? "Article ou unité à rapprocher"
-        : !needs && (product.designation !== l.title || product.details !== l.details || product.revision !== l.basis)
+        : // A request saved before `articleBasis` holds the article's revision.
+          !needs && articleBasis(product) !== l.basis && product.revision !== l.basis
           ? "Article modifié depuis la demande"
           : !seller || seller.id !== r.supplierId
             ? "Fournisseur à rapprocher"

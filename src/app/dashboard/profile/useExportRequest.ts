@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { downloadBlob } from "@/lib/browser-download";
-import type { ExportOwner, Inventory, Preview, Selection } from "@/lib/profile-export/selection";
+import { INCOMPLETE_QUOTES_HEADER, type ExportOwner, type Inventory, type Preview, type Selection } from "@/lib/profile-export/selection";
 
 export type Sample = Preview | { text: string } | { blob: Blob };
 type Action = "inventory" | "archive" | "preview";
@@ -60,13 +60,13 @@ export function useExportRequest({ userId, tenantId, role }: ExportOwner) {
     preview: (selection: Selection, name: string, done: (value: Sample) => void) =>
       run("preview", selection, async response => response.headers.get("Content-Type")?.includes("application/json")
         ? response.json() : { blob: await response.blob() }, done, name),
-    download: (selection: Selection, done: () => void) =>
+    download: (selection: Selection, done: (incompleteQuotes: number) => void) =>
       run("archive", selection, async response => {
         if (response.headers.get("Content-Type") !== "application/zip") throw new Error();
         const filename = response.headers.get("Content-Disposition")?.match(/MergeOne-\d{4}-\d{2}-\d{2}\.zip/)?.[0];
         const blob = await response.blob();
         if (!blob.size) throw new Error();
-        return { blob, filename: filename ?? "MergeOne.zip" };
-      }, ({ blob, filename }) => { downloadBlob(blob, filename); done(); }),
+        return { blob, filename: filename ?? "MergeOne.zip", incomplete: Number(response.headers.get(INCOMPLETE_QUOTES_HEADER)) };
+      }, ({ blob, filename, incomplete }) => { downloadBlob(blob, filename); done(incomplete); }),
   };
 }

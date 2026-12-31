@@ -1,6 +1,6 @@
 import { DRAINAGE_NETWORKS } from "@/lib/takeoff/rules/network-diameters";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
-import { orientation, orientationGap, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
+import { foldedAngle, orientation, orientationGap, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { pathsOfSegments, type PageModel } from "@/lib/takeoff/vectors/page-model";
 
 // Two parallel strokes a pipe's width apart: the two edges of one pipe, or two pipes laid side by side (a supply and its
@@ -49,7 +49,7 @@ export function heldTogether(model: PageModel, strokes: SegmentGrid): (pair: Fac
       for (const id of strokes.near({ x: end * u.x + middle * n.x, y: end * u.y + middle * n.y }, (HOLD_REACH + 1) * gap)) {
         if (model.segmentNearWhite[id]) continue;
         const stroke = strokes.at(id);
-        if (Math.hypot(stroke.x1 - stroke.x0, stroke.y1 - stroke.y0) > HOLD_STROKE * gap || orientationGap(orientation(stroke), ((theta % Math.PI) + Math.PI) % Math.PI) < HOLD_ANGLE) continue;
+        if (Math.hypot(stroke.x1 - stroke.x0, stroke.y1 - stroke.y0) > HOLD_STROKE * gap || orientationGap(orientation(stroke), foldedAngle(theta)) < HOLD_ANGLE) continue;
         const across = acrossOf(stroke, n), along = acrossOf(stroke, u), known = crossed.get(pathOf[id]) ?? { sides: new Set<number>(), far: 0 };
         offsets.forEach((offset, side) => {
           if (Math.min(...across) > offset + PLACE_PT || Math.max(...across) < offset - PLACE_PT) return;

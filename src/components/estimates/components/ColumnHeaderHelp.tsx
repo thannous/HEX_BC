@@ -1,6 +1,3 @@
-"use client";
-
-import { InfoPopover } from "@/components/ui/info-popover";
 import { KFO_HELP } from "@/lib/estimates/unified-kfo";
 
 const PURCHASE_PRICE_HELP =
@@ -55,27 +52,3 @@ export const ESTIMATE_V3_COLUMN_HEADER_TOOLTIPS: Record<string, string> = {
   "Marge €": "Prix total HT brut − déboursé sec, avant la remise et l'arrondi commercial du pied.",
   "Marque %": "Taux de marque = marge / prix de vente.",
 };
-
-type ColumnHeaderHelpProps = {
-  label: string;
-  tooltip: string;
-  allowWrap?: boolean;
-};
-
-/** A column header and its folded help. */
-export function ColumnHeaderHelp({
-  label,
-  tooltip,
-  allowWrap = false,
-}: ColumnHeaderHelpProps) {
-  return (
-    <span
-      className={`inline-flex items-center gap-1 text-micro ${
-        allowWrap ? "whitespace-normal" : "whitespace-nowrap"
-      }`}
-    >
-      {label}
-      <InfoPopover size="sm" label={`Aide : ${label}`} title={label}>{tooltip}</InfoPopover>
-    </span>
-  );
-}

@@ -5,12 +5,11 @@ import type { SettingsSection } from "@/lib/estimates/editor-settings-state";
 import type { EstimateSendGatingFlag } from "@/lib/estimates/version-lifecycle-client";
 
 type Flag = Pick<EstimateSendGatingFlag, "key" | "details">;
-type Destination = "approval" | "margin" | "discount" | "takeoff" | "versionZero";
+type Destination = "approval" | "margin" | "discount" | "takeoff";
 
 // A single card can group several rules. Never infer a destination from the translated message.
 function destinations(flag: Flag) {
   const result = new Set<Destination>();
-  if (flag.key === "version_zero_review_pending") result.add("versionZero");
   if (flag.key === "margin_not_configured" || flag.key === "total_exceeds_budget") result.add("margin");
   if (flag.key !== "rule_violation") return result;
 
@@ -31,13 +30,12 @@ function destinations(flag: Flag) {
 
 export type SendBlockerNavigation = {
   onOpenSettings?: (section: SettingsSection) => void;
-  onOpenVersionZero?: () => void;
   /** The screen already carries the way to the validation, beside these points: they do not repeat it. */
   validationShown?: boolean;
 };
 
 export function EstimateSendBlockerActions({
-  flag, versionId, projectId, onOpenSettings, onOpenVersionZero, validationShown = false, disabled = false,
+  flag, versionId, projectId, onOpenSettings, validationShown = false, disabled = false,
 }: SendBlockerNavigation & {
   flag: Flag;
   versionId: string;
@@ -61,11 +59,6 @@ export function EstimateSendBlockerActions({
       {targets.has("discount") && onOpenSettings && (
         <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={() => onOpenSettings("discount")}>
           Revoir la remise
-        </Button>
-      )}
-      {targets.has("versionZero") && onOpenVersionZero && (
-        <Button type="button" size="sm" variant="outline" disabled={disabled} onClick={onOpenVersionZero}>
-          Revoir la version zéro
         </Button>
       )}
     </>

@@ -6,8 +6,6 @@ import {
 import type { AffaireIntakeWorkspace } from "@/lib/affaires/intake-workspace-server";
 import type { AffaireHubDpgfSourceResult, AffaireHubFinishLineSummaryResult, AffaireHubSummaryResult } from "@/lib/affaires/server";
 import type { CockpitSuggestion } from "@/lib/cockpit/suggestions";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
 import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summary";
 
 import { resolveSubmissionReadiness } from "./AffairePilotagePanel.logic";
@@ -17,7 +15,6 @@ export type AffaireFlowHierarchyPanelProps = {
   hubReadiness?: AffaireHubSummaryResult["hubReadiness"];
   dpgfSource?: AffaireHubDpgfSourceResult;
   currentVersion: AffaireHubSummaryResult["currentVersion"] | null;
-  versionZeroSummary?: VersionZeroDraftSummary | null;
   takeoffEnabled?: boolean;
   plansSummary?: AffaireHubPlansSummaryData | null;
   intakeWorkspace?:
@@ -248,14 +245,6 @@ export function buildAffaireFlowPanelModel(input: Readonly<AffaireFlowHierarchyP
   }
   if (allowSecondaryAides && generateStructureSuggestion) {
     aides.push(toSuggestionAction(generateStructureSuggestion, "ghost"));
-  } else if (
-    allowSecondaryAides &&
-    input.currentVersion?.status === "draft" &&
-    isEstimateAiDraftEnabled() &&
-    (input.versionZeroSummary?.activeDraft || (!input.intakeWorkspace?.briefOutdated && input.versionZeroSummary?.canGenerate))
-  ) {
-    aides.push(toHrefAction("version-zero", input.versionZeroSummary?.activeDraft ? "Revoir la version zéro" : "Ouvrir la version zéro",
-      `/dashboard/estimates/${input.currentVersion.id}/edit?openVersionZero=1`, "ghost"));
   }
   if (allowSecondaryAides && analyzePlansSuggestion) {
     aides.push(toSuggestionAction(analyzePlansSuggestion, "ghost"));

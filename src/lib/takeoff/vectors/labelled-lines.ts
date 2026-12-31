@@ -1,7 +1,7 @@
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMarked, isMeasuredNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isPen } from "@/lib/takeoff/vectors/colors";
-import { distanceToSegment, orientation, orientationGap, segmentLength, type Point, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, foldedAngle, orientation, orientationGap, segmentLength, type Point, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { darkLeaderIndex, traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
 import { beside, inkOf, labelWidth, strokesBeside } from "@/lib/takeoff/vectors/label-pens";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
@@ -44,8 +44,6 @@ const MOST_TURNS = 200;
 
 /** `toLay`: false where its label says it is there already, or goes away. `rivals`: the styles of the other lines that run as near its label. */
 type Line = { block: LabelBlock; toLay: boolean; network: NetworkCode; style: number; strokes: Set<number>; length: number; rivals: ReadonlySet<number> };
-
-const foldedAngle = (angle: number) => ((angle % Math.PI) + Math.PI) % Math.PI;
 
 /** The width half of the grey and black ink of the page is drawn under. */
 function usualGreyWidth({ groups }: PageModel) {

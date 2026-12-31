@@ -28,7 +28,7 @@ import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-util
 import { sha256Hex } from "@/lib/takeoff/sha256";
 import { pointsToMetres } from "@/lib/takeoff/vectors/geometry";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 // « Compter les objets », from its routes to the ledger: a real PostgreSQL, PostgREST and Storage, the real adapter of
 // the member's key, and a provider that answers here. Ways it could lie:

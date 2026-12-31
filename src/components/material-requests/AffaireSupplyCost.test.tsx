@@ -88,6 +88,10 @@ describe("AffaireSupplyCost", () => {
     // No estimate budgets shipping: neither a budget nor an overspend.
     expect(cells("Port et remises")).toEqual(["-", "15,00 €", "0,00 €", "-"]);
     expect(cells("Total HT")).toEqual(["1 200,00 €", "875,50 €", "150,00 €", "174,50 €"]);
+    // The help says so: shipping and discounts are in these totals, only the overheads are not.
+    fireEvent.click(screen.getByRole("button", { name: "Calcul du coût des fournitures" }));
+    expect(await screen.findByText("Port et remises : comptés, sans budget.")).toBeVisible();
+    expect(screen.queryByText(/Hors calcul.*port/)).toBeNull();
     expect(screen.getByText("2 bons écartés du total faute de rattachement certain à l'affaire.")).toBeVisible();
   });
 

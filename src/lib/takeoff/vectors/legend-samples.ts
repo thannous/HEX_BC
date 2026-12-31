@@ -25,7 +25,7 @@ const OWN_LOOK = 0.5;
 const LEAVES_PT = 1;
 
 type Stroke = Segment & { style: number };
-type Row = { x0: number; x1: number; y: number; start: number; height: number; pens: string; dashes: number; sized: boolean };
+type Row = { x0: number; x1: number; y: number; start: number; height: number; pens: readonly number[]; dashes: number; sized: boolean };
 
 /** Whether a text prints a size; in the writings of label-writings.ts, a network with it too: « Tubulação pluvial Ø100mm » describes a sample. */
 function printsSize(text: string) {
@@ -63,7 +63,7 @@ export function sampleColumns(model: PageModel, isTitle: (text: string) => boole
     const pens = new Set<number>();
     let dashes = 0;
     for (const stroke of facing) if (x0 - stroke.x1 <= DASH_GAP * height) { x0 = Math.min(x0, stroke.x0); pens.add(stroke.style); dashes += 1; }
-    if (x1 - x0 >= SAMPLE_MIN_PT && x1 - x0 <= SAMPLE_MAX_PT && x1 <= start && start - x1 <= TEXT_GAP * height) rows.push({ x0, x1, y, start, height, pens: [...pens].sort((one, two) => one - two).join(), dashes, sized });
+    if (x1 - x0 >= SAMPLE_MIN_PT && x1 - x0 <= SAMPLE_MAX_PT && x1 <= start && start - x1 <= TEXT_GAP * height) rows.push({ x0, x1, y, start, height, pens: [...pens].sort((one, two) => one - two), dashes, sized });
   }
   rows.sort((one, two) => one.y - two.y);
   const columns: Row[][] = [];
@@ -78,7 +78,7 @@ export function sampleColumns(model: PageModel, isTitle: (text: string) => boole
     const [first] = column, last = column[column.length - 1];
     const titled = texts.some(({ str, start, y }) => isTitle(str) && y < first.y && first.y - y <= ROW_GAP * first.height && start < first.start && start > first.x0 - ROW_GAP * first.height);
     if (column.length < (titled ? 2 : ROWS)) return [];
-    const isLegend = titled || (first.x1 - first.x0 <= UNTITLED_MAX_PT && column.filter(({ sized }) => sized).length <= column.length / 2 && new Set(column.map(({ pens, dashes }) => `${pens}/${dashes}`)).size >= OWN_LOOK * column.length && !leaveTheirColumn(model, column));
+    const isLegend = titled || (first.x1 - first.x0 <= UNTITLED_MAX_PT && column.filter(({ sized }) => sized).length <= column.length / 2 && new Set(column.map(({ pens, dashes }) => `${pens.join()}/${dashes}`)).size >= OWN_LOOK * column.length && !leaveTheirColumn(model, column));
     return isLegend ? [{ x0: first.x0 - ALIGNED_PT, y0: first.y - first.height, x1: first.x1 + ALIGNED_PT, y1: last.y + last.height }] : [];
   });
   // A line that runs down a column, longer than its samples are apart, is the riser its branches leave.
@@ -91,12 +91,13 @@ export function sampleColumns(model: PageModel, isTitle: (text: string) => boole
 
 /** Whether most lines of a column go on, in their own pen, past the end they do not name: pipes, cut there by nothing. */
 function leaveTheirColumn(model: PageModel, column: readonly Row[]): boolean {
-  const at = readStrokes(model), going = new Set<Row>();
+  const at = readStrokes(model), going = new Set<Row>(), pens = new Set(column.flatMap((row) => row.pens));
   model.segmentStyle.forEach((style, id) => {
+    if (!pens.has(style) || model.segmentNearWhite[id]) return;
     const stroke = at(id);
-    if (segmentLength(stroke) <= SAMPLE_MIN_PT || model.segmentNearWhite[id]) return;
+    if (segmentLength(stroke) <= SAMPLE_MIN_PT) return;
     for (const row of column) {
-      if (going.has(row) || !row.pens.split(",").includes(String(style))) continue;
+      if (going.has(row) || !row.pens.includes(style)) continue;
       const ends = [{ x: stroke.x0, y: stroke.y0 }, { x: stroke.x1, y: stroke.y1 }], near = ends.findIndex((end) => Math.hypot(end.x - row.x0, end.y - row.y) <= LEAVES_PT + row.height / 2);
       if (near >= 0 && (ends[1 - near].x < row.x0 - LEAVES_PT || Math.abs(ends[1 - near].y - row.y) > row.height)) going.add(row);
     }

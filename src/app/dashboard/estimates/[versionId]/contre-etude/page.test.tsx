@@ -23,17 +23,22 @@ vi.mock("@/lib/estimates/read-all-items-server", () => ({
 }));
 afterEach(() => vi.resetAllMocks());
 
-const page = () => CounterStudyPage({ params: Promise.resolve({ versionId: "v1" }) });
+const ID = "7c1e0000-0000-4000-8000-000000000020";
+const page = (versionId = ID) => CounterStudyPage({ params: Promise.resolve({ versionId }) });
 const scope = { tenantId: "t1", supabase: {}, tenantRole: "engineer" };
 const project = { name: "Dossier fictif" };
 const version = {
-  id: "v1",
+  id: ID,
   content_revision: 7,
   status: "draft",
   currency: "EUR",
   total_ht_cents: 2600,
   calc_engine_version: 3,
 };
+it("reads nothing for a malformed address", async () => {
+  await expect(page("3f2a")).rejects.toThrow("404");
+  expect(mocks.access).not.toHaveBeenCalled();
+});
 it("denies readers and non-owners before fetching lines", async () => {
   mocks.context.mockResolvedValueOnce({ ...scope, tenantRole: "director" }).mockResolvedValueOnce(scope);
   mocks.access.mockRejectedValue(new Error("not allowed"));
@@ -59,7 +64,7 @@ it("sends a single revision with no private supplier fields", async () => {
   expect(mocks.read).toHaveBeenCalledWith({
     supabase: scope.supabase,
     tenantId: "t1",
-    versionId: "v1",
+    versionId: ID,
     revision: version,
   });
   expect(mocks.guard).toHaveBeenCalledWith({ supabase: scope.supabase, version });

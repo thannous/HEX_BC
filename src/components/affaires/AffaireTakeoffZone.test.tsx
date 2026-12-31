@@ -74,19 +74,16 @@ function show(data: AffaireTakeoffZoneData, canOperate = true, onChanged = vi.fn
 }
 
 // The zone as a member of the tenant sees it, in a browser whose SWR cache outlives the page (`cache`).
-function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeoffZoneData | null, cache: Map<string, unknown>,
-  onView = true) {
+function showAs(viewer: { tenantId: string; userId: string }, data: AffaireTakeoffZoneData | null, cache: Map<string, unknown>) {
   const profile = { id: viewer.userId, full_name: "Membre fictif", phone: null, job_title: null, work_email: null, role: "admin",
     ui_mode: "expert", tenant_id: viewer.tenantId, tenant_role: "engineer" } as unknown as UserProfile;
-  const zone = (shown: boolean) => <SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
+  return render(<SWRConfig value={{ ...APP_SWR_CONFIG, provider: () => cache as never }}>
     <UserProvider initialUserEmail="membre@example.test" initialProfile={profile}>
       <ZoneWithNavigation projectId={projectId} initialData={data} dossier="confirmed" planFileCount={1} canOperate
         plansContext={null} onReviewBrief={vi.fn()} onOpenDocuments={vi.fn()}
-        onAddDocuments={vi.fn()} onChanged={vi.fn()} onView={shown} />
+        onAddDocuments={vi.fn()} onChanged={vi.fn()} />
     </UserProvider>
-  </SWRConfig>;
-  const view = render(zone(onView));
-  return { ...view, setOnView: (shown: boolean) => view.rerender(zone(shown)) };
+  </SWRConfig>);
 }
 
 async function openPreparation(user = userEvent.setup()) {
@@ -549,32 +546,6 @@ describe("AffaireTakeoffZone follows the affaire's takeoff", () => {
     await act(async () => { wakeAnalysisProgress(); await vi.advanceTimersByTimeAsync(1_000); });
     expect(read).toHaveBeenCalledTimes(2);
     expect(screen.getByText("Métré de l'affaire").parentElement!.textContent).toContain("Terminé");
-  });
-
-  // The affaire's hub keeps the zone mounted in a section that is not on view: it reads nothing there, and reads once
-  // when its section is shown if the marker moved meanwhile (on main a hidden zone was read on focus only, unless live).
-  it("reads nothing while it is not on view, and once when shown if the marker moved", async () => {
-    const { setOnView } = showAs(OPERATOR, running(), new Map(), false);
-    await advance(1_000);
-    read.mockImplementation(async () => ({ ok: true, data: ended() }));
-    marker.value = "m2";
-    await advance(60_000);
-    expect(read).not.toHaveBeenCalled();
-    setOnView(true);
-    await advance(100);
-    expect(read).toHaveBeenCalledTimes(1);
-    await advance(60_000);
-    expect(read).toHaveBeenCalledTimes(1);
-  });
-
-  it("reads nothing on a return to the tab while it is not on view", async () => {
-    marker.pace = null;
-    showAs(OPERATOR, ended(), new Map(), false);
-    await advance(6 * 60_000);
-    document.dispatchEvent(new Event("visibilitychange"));
-    window.dispatchEvent(new Event("focus"));
-    await advance(1_000);
-    expect(read).not.toHaveBeenCalled();
   });
 
   it("checks the marker every 8 s while a plan is read, and shows its end within 10 s", async () => {

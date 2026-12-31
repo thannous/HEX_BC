@@ -5,7 +5,7 @@ import type { TakeoffPreparationSource } from "@/lib/takeoff/preparation";
 import { measurementPages } from "@/lib/takeoff/scope-restrictions";
 import { HandAnalysisOpenControl, useHandAnalysisPlans, type HandAnalysisOpened } from "@/components/takeoff/HandAnalysisOpenControl";
 import { Button } from "@/components/ui/button";
-import { describeHandAnalysisPages, HAND_ANALYSIS_NO_READING, HAND_ANALYSIS_REFUSALS } from "@/lib/takeoff/hand-analysis-contracts";
+import { describeHandAnalysisPages, HAND_ANALYSIS_NO_READING, HAND_ANALYSIS_REFUSALS, type HandAnalysisPlan } from "@/lib/takeoff/hand-analysis-contracts";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 
 /** Said beside « Confirmer sans lancer », for plans the preparation does not confirm yet. */
@@ -21,15 +21,18 @@ export type PreparationHandConfirmation = { disabled: boolean; busy: boolean; ru
  * confirmed preparation names that no analysis has read yet, with its own action, and « Confirmer sans lancer » for the
  * plans it does not confirm yet. Only the selected measurement plans belong here, including when their item list is missing.
  */
-export function TakeoffPreparationHandAnalysis({ projectId, sources, confirmation, refreshKey = null }: {
+export function TakeoffPreparationHandAnalysis({ projectId, sources, plans: shared = null, confirmation, refreshKey = null }: {
   projectId: string; sources: readonly TakeoffPreparationSource[]; confirmation?: PreparationHandConfirmation;
+  /** The plans a direct preparation already read, kept fresh on the same events; read here where it did not. */
+  plans?: readonly HandAnalysisPlan[] | null;
   /** Changes with the saved preparation's revision and confirmation: the plans are read again. */
   refreshKey?: string | null;
 }) {
   // The endpoint returns the whole dossier, including plans left for a later group.
   const selected = new Set(sources.filter(source => source.active && source.kind === "plan" && measurementPages(source).length)
     .map(source => source.document_id));
-  const { plans } = useHandAnalysisPlans(projectId, selected.size > 0, refreshKey);
+  const read = useHandAnalysisPlans(projectId, !shared && selected.size > 0, refreshKey);
+  const plans = shared ?? read.plans;
   const retained = plans.filter(plan => selected.has(plan.plan_file_id));
   const open = retained.filter(plan => plan.state === "open");
   const unavailable = retained.filter(plan => plan.state === "unavailable");

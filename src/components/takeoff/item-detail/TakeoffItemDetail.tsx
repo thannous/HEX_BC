@@ -972,11 +972,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     toolQueue, canDecide, retention, confirming, toolActions]);
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
-  // The pending gesture is for exactly one answer and one page of this sheet.
+  // The form belongs to the analysis its poste joins: what is typed stays while another page or poste of it is looked at.
   const newPosteJob = canReview && !hideItem && address.marksRevision === undefined && !olderReading && !sentJob && !blocked
     ? marksAnswer?.jobId ?? null : null;
   const [composer, setComposer] = useState<string | null>(null);
-  const formKey = newPosteJob ? JSON.stringify([key, newPosteJob, opening.page]) : "list";
+  const formKey = newPosteJob ?? "list";
   const posteDialog = composer === formKey;
   if (composer && !posteDialog) setComposer(null);
   const openComposer = () => {
@@ -1244,12 +1244,12 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // rail, the list and the post one block, the others one zone of tabs (ItemDetailEndColumn); under it, the list and the
   // tools' panels in the start column, the post in the end one.
   // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
-  // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
+  // « Nouveau poste », for a member who reviews, on a poste shown: a form in the list of postes while the plan's analysis
+  // is known, its dialog otherwise.
   const addPoste = canReview && !hideItem ? openComposer : null;
   const posteOnPlan: ManualPostePlan | null = newPosteJob && shownPlan && posteDialog ? {
     jobId: newPosteJob,
     name: view?.plan.name ?? toolPlanName ?? undefined,
-    onPlan: new Set(visibleLines.filter((row) => row.readings.some((r) => r.answer?.jobId === newPosteJob)).map((row) => row.itemId)),
     onCreated: ({ itemId: created, answerId }) => {
       // The review freezes its list revision. Return to this plan with a fresh, unfiltered queue, even when reusing
       // an orphan already cached in the affaire. A native address change keeps the PDF frame and zoom.
@@ -1263,7 +1263,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setPanel("postes", true);
       preselection.clear();
       armPointing({ itemId: created, answerId, page: opening.page });
-      replaceAddress({ itemId: created, planKey: shownPlan, jobId: newPosteJob, page: opening.page,
+      // No analysis named: a poste reused may have been read by another current one of this plan (a re-reading of some postes).
+      replaceAddress({ itemId: created, planKey: shownPlan, jobId: null, page: opening.page,
         source: null, answerId, observationId: null, versionId: address.versionId },
         withItemTableParams(tableQuery, { ...itemDetailPerimeterParams({ kind: "plan", planKey: shownPlan }),
           ...itemTableAddressParams({ filter: {} }, ITEM_TABLE_PARAM_PREFIX) }));
@@ -1435,7 +1436,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       findings: reviewFindingsCount ?? 0, has: { postes: Boolean(postesPanel), poste: Boolean(postePanel),
         findings: Boolean(findingsPanel), cadre: Boolean(cadrePanel), apport: Boolean(apportPanel) } });
     return (
-      <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-layout="workbench" data-typography-workshop=""
+      <div ref={screen} className="relative flex min-h-0 flex-1 flex-col" data-testid="poste-detail" data-typography-workshop=""
         onKeyDown={onPosteKey}>
         {/* The screen's heading, read and not shown: the trail names the page, the plan keeps the whole height. In a review,
             the reading under review (its plan's location, its date) is read with it; under 64rem the top row shows it (« Plan

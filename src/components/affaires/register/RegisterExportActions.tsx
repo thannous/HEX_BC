@@ -6,21 +6,10 @@ import { Download, Ellipsis, ShieldCheck } from "lucide-react";
 import { fetchAffaireRegisterReviewExportAction } from "@/app/dashboard/affaires/_actions/register";
 import { useToast } from "@/components/feedback/toast-provider";
 import { buttonVariants } from "@/components/ui/button";
+import { downloadBlob } from "@/lib/browser-download";
 import { accepted } from "@/lib/http/action-refusal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { userErrorMessage } from "@/lib/http/user-error-message";
-
-function downloadBlob(content: string, filename: string, type: string) {
-  const blob = new Blob([content], { type });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = filename;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
 
 function buildReviewNoteFilename(csvFilename: string) {
   return csvFilename.endsWith(".csv")
@@ -53,15 +42,10 @@ export function RegisterExportActions({
           versionId,
         }));
 
+        downloadBlob(new Blob([result.csvContent], { type: "text/csv;charset=utf-8" }), result.csvFilename);
         downloadBlob(
-          result.csvContent,
-          result.csvFilename,
-          "text/csv;charset=utf-8"
-        );
-        downloadBlob(
-          result.reviewNote,
-          buildReviewNoteFilename(result.csvFilename),
-          "text/plain;charset=utf-8"
+          new Blob([result.reviewNote], { type: "text/plain;charset=utf-8" }),
+          buildReviewNoteFilename(result.csvFilename)
         );
 
         toast.success({

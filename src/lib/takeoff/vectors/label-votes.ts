@@ -9,9 +9,9 @@ import { DIRECT_TINT_LABEL_DISTANCE_PT, heldLegendGroups, heldNetworkFits, point
 import { labelledLines } from "@/lib/takeoff/vectors/labelled-lines";
 import { commonNetwork, isTintOrShade } from "@/lib/takeoff/vectors/legend";
 import { ANGLE_SPAN, BAND_GAP_PT, LEADER_REACH_PT } from "@/lib/takeoff/vectors/measure-tolerances";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { ON_LINE_PT } from "@/lib/takeoff/vectors/pipe-edges";
-import { besideName } from "@/lib/takeoff/vectors/pipe-names";
+import { pensBeside, strokesUnder } from "@/lib/takeoff/vectors/pipe-names";
 import { buildingPens } from "@/lib/takeoff/vectors/symbol-strokes";
 import { printedSize, type VectorClass } from "@/lib/takeoff/vectors/vocabulary";
 
@@ -40,18 +40,11 @@ const LED_AWAY_HEIGHTS = 4;
  * another pipe, away from the label (`led`), does.
  */
 function gapGroup(block: LabelBlock, candidates: SegmentIndex, model: PageModel, led: LeaderHit | null): number | null {
-  const { left, right } = besideName(block, candidates), after = new Set(right.map((id) => model.segmentGroup[id]));
-  const both = [...new Set(left.map((id) => model.segmentGroup[id]))].filter((group) => after.has(group));
+  const both = pensBeside(block, candidates, model.segmentGroup);
   if (both.length !== 1) return null;
-  const [group] = both, { centre, height, angle, glyphs: [{ width }] } = block, cos = Math.cos(angle), sin = Math.sin(angle), edge = (width - height) / 2;
+  const [group] = both, { centre, height, glyphs: [{ width }] } = block;
   if (!led || model.segmentGroup[led.id] === group || Math.hypot(led.tip.x - centre.x, led.tip.y - centre.y) < width / 2 + LED_AWAY_HEIGHTS * height) return group;
-  const under = candidates.near(centre, width / 2).some((id) => {
-    if (model.segmentGroup[id] !== group) return false;
-    const { x0, y0, x1, y1 } = candidates.segments[id], ends = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
-    const along = ends.map(({ x, y }) => (x - centre.x) * cos + (y - centre.y) * sin);
-    return ends.every(({ x, y }) => Math.abs((y - centre.y) * cos - (x - centre.x) * sin) <= height) && Math.min(...along) < edge && Math.max(...along) > -edge;
-  });
-  return under ? null : group;
+  return strokesUnder(block, candidates).some((id) => model.segmentGroup[id] === group) ? null : group;
 }
 
 type LeaderHit = LeaderTrace & { id: number; distance: number; ties?: LeaderHit[] };
@@ -145,7 +138,7 @@ function pipeBandAtTip(model: PageModel, candidates: SegmentIndex, hit: LeaderHi
  * groups get no vote, so they never are either.
  */
 export function classifyByLabels(model: PageModel, classes: readonly GroupClass[], labels: readonly LabelBlock[],
-  correspondences?: ReadonlyMap<string, VectorClass>) {
+  correspondences?: ReadonlyMap<string, VectorClass>, allStrokes?: PageStrokes) {
   // Page titles, areas and dimensions need no colour vote or leader index.
   if (!labels.length) return { classes: [...classes], labels: [], tintHeldLabels: [] };
   const width = Math.max(model.extraction.width, 1);
@@ -190,7 +183,7 @@ export function classifyByLabels(model: PageModel, classes: readonly GroupClass[
   const fluidBands = soleFluidBands(model, [...landings], (block, at) => bandOf(block)(at));
   // A label written on a line of its own black ink names that line: the strokes that start beside it, a house's connection
   // or a dimension, lead to the coloured edge of a ditch as well as to a pipe.
-  const onBlack = new Set([...labelledLines(model, classes, labels).labels].filter((block) => !isPen(inkOf(block))));
+  const onBlack = new Set([...labelledLines(model, classes, labels, allStrokes).labels].filter((block) => !isPen(inkOf(block))));
   // Network labels first: a tie of a fluid's leader weighs the labels anchored on each band (classify.ts strayLeaderLanding).
   [...labels.filter((block) => !block.label.unlistedFluid), ...labels.filter((block) => block.label.unlistedFluid)].forEach((block) => {
     const { network, unlistedFluid } = block.label, hit = landings.get(block) ?? null, bandAt = bandOf(block);

@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 
 import { ProfileExport } from "@/app/dashboard/profile/ProfileExport";
 import { downloadBlob } from "@/lib/browser-download";
+import { INCOMPLETE_QUOTES_HEADER } from "@/lib/profile-export/selection";
 
 vi.mock("@/lib/browser-download", () => ({ downloadBlob: vi.fn() }));
 
@@ -65,6 +66,25 @@ it("lists and previews real file names before requesting the selected ZIP", asyn
   expect(requests.map(r => r.mode)).toEqual(["inventory", "preview", "archive"]);
   expect(requests[1].file).toBe(file.name);
   expect(requests[2]).toMatchObject({ items: ["articles", "assemblies", "prices"], userId: "person", tenantId: "company" });
+});
+
+it.each([
+  ["2", "2 devis sont incomplets dans l'archive : voir Inventaire.txt."],
+  ["1", "1 devis est incomplet dans l'archive : voir Inventaire.txt."],
+  ["0", null],
+])("says beside the download how many quotes it holds only in part (%s)", async (count, told) => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("zip", { headers: {
+    "Content-Type": "application/zip", [INCOMPLETE_QUOTES_HEADER]: count,
+  } })));
+  const user = userEvent.setup();
+  render(<ProfileExport {...owner} />);
+  await user.click(screen.getByRole("button", { name: "Télécharger le ZIP" }));
+  expect(await screen.findByText("Téléchargement lancé")).toBeVisible();
+  if (told) expect(screen.getByText(told)).toBeVisible();
+  else expect(screen.queryByText(/dans l'archive/)).toBeNull();
+  // Another selection is another archive.
+  await user.click(screen.getByRole("button", { name: "Métier" }));
+  expect(screen.queryByText(/dans l'archive/)).toBeNull();
 });
 
 it("keeps the summary global while narrowing details to one quote and at least one format", async () => {

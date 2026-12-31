@@ -120,7 +120,7 @@ export async function AffaireTakeoffContent({ projectId, tenantId, profileId, vi
   const head = (accepted: boolean) => (<>
           {embedded ? (
             // In the hub, whose title is already « Métrés »: that title is read out here, not shown again.
-            <JourneySectionHeader title="Métrés" titleHidden
+            <JourneySectionHeader title="Métrés"
               context={<div className="flex flex-wrap items-center gap-2">{actions(accepted)}</div>} />
           ) : (
             <AffairePageHead projectId={projectId} projectName={project.name} title="Métrés" actions={actions(accepted)} />

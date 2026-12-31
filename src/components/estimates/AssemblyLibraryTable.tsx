@@ -490,6 +490,7 @@ export function AssemblyLibraryTable({
                       <td data-figure>
                         {formatDirectCost(assembly)}
                         {lineCost !== null && <p className="text-warning">Lignes : {formatCurrency(lineCost)}</p>}
+                        {awaitingReview(review) && !!review?.issues.length && <p className="text-warning">À compléter</p>}
                       </td>
                       <td>
                         {formatContentCount(assembly.itemCount, assembly.memberCount ?? 0)}

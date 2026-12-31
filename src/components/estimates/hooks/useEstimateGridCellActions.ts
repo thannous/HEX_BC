@@ -12,7 +12,6 @@ import { SPREADSHEET_COLUMN_KEYS } from "@/components/estimates/components/estim
 import {
   describeEstimateGridPlanLeftovers,
   groupEstimateGridWrites,
-  parseClipboardMatrix,
   planEstimateGridClear,
   planEstimateGridFillDown,
   planEstimateGridPaste,
@@ -25,6 +24,7 @@ import type { SpreadsheetNavigationRow } from "@/hooks/useSpreadsheetNavigation"
 import { isPendingCreateEstimateItem, isTempEstimateItemId } from "@/lib/estimates/editor-items";
 import type { FormulaStore } from "../context/EstimateFormulas";
 import type { SupportedEstimateCurrency } from "@/lib/money";
+import { parseClipboardMatrix } from "@/lib/text/clipboard-matrix";
 
 // Cell-level « Suppr », Ctrl+D, Ctrl+C, Ctrl+X and Ctrl+V of the estimate grid:
 // the pure planners decide what to write, this hook sends the writes through

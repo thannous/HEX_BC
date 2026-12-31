@@ -92,8 +92,10 @@ export function RouteError({
   reloadHome?: boolean;
 }) {
   useScreenErrorReport(error, source);
+  // A rejected dynamic import is cached for the lifetime of the page.
+  const retryPage = error.name === "ChunkLoadError" ? () => window.location.reload() : retry;
 
   return (
-    <ErrorState title={title} onRetry={retry} homeHref={homeHref} reloadHome={reloadHome} digest={error.digest} />
+    <ErrorState title={title} onRetry={retryPage} homeHref={homeHref} reloadHome={reloadHome} digest={error.digest} />
   );
 }

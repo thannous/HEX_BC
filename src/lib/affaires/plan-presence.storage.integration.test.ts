@@ -9,7 +9,7 @@ import { internalError, mapSupabaseError } from "@/lib/http/api-response";
 import { PLAN_FILES_BUCKET } from "@/lib/storage/buckets";
 import { readAllRows } from "@/lib/supabase/read-all";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "@/test/local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "@/test/local-supabase-status";
 
 // Run by `npm run db:ci:local` on its migrated stack (DATABASE_INTEGRATION_TEST_FILES, phase « run database integration
 // tests »), which fails unless every test here ran and passed. Fixtures are fictional and live only in that stack.

@@ -1,6 +1,6 @@
 import { isPen } from "@/lib/takeoff/vectors/colors";
 import type { VectorPageExtraction, VectorText } from "@/lib/takeoff/vectors/extraction";
-import { distanceToSegment, orientation, orientationGap, SegmentIndex, textCentre, type Point, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, foldedAngle, orientation, orientationGap, SegmentIndex, textCentre, type Point, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { joinPieces, sharePen } from "@/lib/takeoff/vectors/pipe-dashes";
@@ -38,7 +38,7 @@ export function besideName(block: Pick<LabelBlock, "glyphs" | "height" | "centre
   const sides: Sided<{ id: number; gap: number }> = { left: [], right: [] };
   if (block.glyphs.length === 1) {
     const [{ angle, width }] = block.glyphs, { height, centre } = block, room = GAP_ROOM * height;
-    const c = Math.cos(angle), s = Math.sin(angle), flat = ((angle % Math.PI) + Math.PI) % Math.PI;
+    const c = Math.cos(angle), s = Math.sin(angle), flat = foldedAngle(angle);
     for (const id of new Set(index.near(centre, width / 2 + room))) {
       const segment = index.at(id);
       if (orientationGap(orientation(segment), flat) > turn) continue;
@@ -52,6 +52,22 @@ export function besideName(block: Pick<LabelBlock, "glyphs" | "height" | "centre
   }
   const ids = (side: { id: number; gap: number }[]) => side.sort((one, other) => one.gap - other.gap).map(({ id }) => id);
   return { left: ids(sides.left), right: ids(sides.right) };
+}
+
+/** The pens (`penOf`, by segment id) that end on both sides of a name, on its axis: its line writes it. */
+export function pensBeside(block: Written, index: SegmentGrid, penOf: ArrayLike<number>): number[] {
+  const { left, right } = besideName(block, index), after = new Set(right.map((id) => penOf[id]));
+  return [...new Set(left.map((id) => penOf[id]))].filter((pen) => after.has(pen));
+}
+
+/** The strokes that go on under a name of one line, as those of a hatch or of a ceiling do. */
+export function strokesUnder({ centre, height, angle, glyphs: [{ width }] }: Written & Pick<LabelBlock, "angle">, index: SegmentGrid): number[] {
+  const cos = Math.cos(angle), sin = Math.sin(angle), half = (width - height) / 2;
+  return index.near(centre, width / 2).filter((id) => {
+    const { x0, y0, x1, y1 } = index.at(id), ends = [[x0 - centre.x, y0 - centre.y], [x1 - centre.x, y1 - centre.y]];
+    const along = ends.map(([x, y]) => x * cos + y * sin);
+    return ends.every(([x, y]) => Math.abs(y * cos - x * sin) <= height) && Math.min(...along) < half && Math.max(...along) > -half;
+  });
 }
 
 type Written = Pick<LabelBlock, "glyphs" | "height" | "centre">;
@@ -91,20 +107,24 @@ export function joinNamedGaps(runs: readonly Run[], width: number, labels: reado
   if (names.length + marks.length + words.length === 0 || runs.length < 2) return [...runs];
   const index = new SegmentIndex(runs.map(runSegment), width), pieces = joinPieces(runs);
   const inPenOf = ({ color }: VectorText, id: number) => runs[id].profileWidth === undefined && runs[id].styles.some((style) => written!.groups[style].color === color);
+  /** The two pieces of one pen that end on each side of a text; none where an appliance closes both. */
+  const pairAcross = (text: Written, usable: (id: number) => boolean, turn?: number) => {
+    const { left, right } = besideName(text, index, turn);
+    const pair = left.filter(usable).flatMap((one) => right.filter(usable).filter((other) => sharePen(runs[one], runs[other])).map((other) => [one, other] as const))[0];
+    return pair && !pair.every((id) => closed(index.segments[id], text.centre)) ? pair : null;
+  };
   /** Joins the two pieces that end on each side of a text. */
   const joinAcross = (text: Written, usable: (id: number) => boolean) => {
-    const { left, right } = besideName(text, index);
-    const pair = left.filter(usable).flatMap((one) => right.filter(usable).filter((other) => sharePen(runs[one], runs[other])).map((other) => [one, other] as const))[0];
-    if (pair && !pair.every((id) => closed(index.segments[id], text.centre))) pieces.join(pair[0], pair[1], true);
+    const pair = pairAcross(text, usable);
+    if (pair) pieces.join(pair[0], pair[1], true);
   };
   for (const block of names) joinAcross(block, (id) => runs[id].profileWidth === undefined && fitsNetwork(runs[id], block.label.network));
   for (const mark of marks) joinAcross(writtenBlock(mark), (id) => inPenOf(mark, id));
   /** The gaps of each pen by the word it writes in them. */
   const gaps = new Map<string, Array<{ block: Written; pair: readonly [number, number] }>>();
   for (const word of words) {
-    const block = writtenBlock(word), { left, right } = besideName(block, index, CURVE_ANGLE), own = (id: number) => inPenOf(word, id);
-    const pair = left.filter(own).flatMap((one) => right.filter(own).filter((other) => sharePen(runs[one], runs[other])).map((other) => [one, other] as const))[0];
-    if (!pair || pair.every((id) => closed(index.segments[id], block.centre))) continue;
+    const block = writtenBlock(word), pair = pairAcross(block, (id) => inPenOf(word, id), CURVE_ANGLE);
+    if (!pair) continue;
     const key = `${word.color}|${word.str.trim()}`, list = gaps.get(key);
     if (list) list.push({ block, pair });
     else gaps.set(key, [{ block, pair }]);

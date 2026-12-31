@@ -83,7 +83,6 @@
   /* Layout reserves: room kept for a docked or absolutely placed element, not spacing steps. */
   --reserve-dialog-close: 3.5rem;
   --reserve-input-action: 6rem;
-  --journey-number-size: 34px;
   /* Stacked bar (src/components/ui/stacked-bar.tsx): a thin rule, its segments parted by a hairline gap
      finer than the spacing scale. */
   --stacked-bar-block-size: 6px;
@@ -105,7 +104,6 @@
   --shell-rail-open-delay: 150ms;
   --shell-rail-close-delay: 250ms;
   --shell-sidebar-width: 16rem;
-  --shell-aside-width: 20rem;
   /* The bottom bar under 64rem: its 44 px targets and a little room around them, the safe area added below. */
   --shell-bottombar-height: 3.5rem;
   --shell-statusbar-height: 2rem;
@@ -119,9 +117,6 @@
   /* The one space of a page: around it (the shell's gutter included) and between its blocks, one under the other or side
      by side. Inside a block, its own insets. */
   --page-gap: var(--space-4);
-  /* Measures of the page template (page-layout.tsx): a document or detail, one column of fields. */
-  --page-width-reading: 80rem;
-  --page-width-form: 48rem;
   --shell-top-offset: 0px;
   --shell-bottom-offset: 0px;
   --shell-inline-start: 0px;
@@ -173,7 +168,6 @@
 
   /* Sidebar */
   --sidebar-width: 280px;
-  --sidebar-collapsed-width: 72px;
 
   --border-width-thin: 1px;
 
@@ -333,19 +327,6 @@
   --z-dialog: 100;
   --z-popover: 110;
   --z-toast: 120;
-  --z-tooltip: 130;
-}
-
-/* Resolve these roles on the adopting screen so they follow its active density. */
-:where([data-layout="workbench"]) {
-  --layout-page-inset: var(--space-4);
-  --layout-zone-gap: min(var(--space-4), var(--density-gap));
-  --layout-panel-inset: min(var(--space-4), var(--density-card-p));
-  --layout-row-block: min(var(--space-2), var(--density-cell-py));
-  --layout-row-inline: min(var(--space-2), var(--density-cell-px));
-  --layout-panel-radius: var(--radius-card);
-  --layout-component-radius: var(--radius-control);
-  --layout-edge: var(--border-width-thin) solid var(--border);
 }
 
 /* Spacing roles (EightShapes: inset, stack, inline). Components name the role, never a raw step.
@@ -744,22 +725,7 @@
     font-variant-numeric: tabular-nums slashed-zero;
   }
 
-  .font-kpi {
-    font-family: var(--font-display-family);
-    font-feature-settings: "tnum" 1;
-    font-variant-numeric: tabular-nums;
-  }
-
   /* Typography semantics */
-  .typo-display {
-    font-family: var(--font-display-family);
-    font-size: var(--font-size-3xl);
-    font-weight: var(--font-weight-medium);
-    line-height: var(--line-height-dense);
-    letter-spacing: var(--tracking-heading);
-    font-feature-settings: "ss01" 1;
-  }
-
   .typo-h1 {
     font-family: var(--font-display-family);
     font-size: var(--font-size-2xl);
@@ -785,52 +751,6 @@
     letter-spacing: var(--tracking-heading);
   }
 
-  .typo-body {
-    font-family: var(--font-body-family);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-regular);
-    line-height: var(--line-height-normal);
-    font-feature-settings: "cv01" 1;
-  }
-
-  .typo-body-sm {
-    font-family: var(--font-body-family);
-    font-size: var(--font-size-xs);
-    font-weight: var(--font-weight-regular);
-    line-height: var(--line-height-normal);
-    letter-spacing: var(--tracking-wide);
-    font-feature-settings: "cv01" 1;
-  }
-
-  .typo-body-emphasis {
-    font-family: var(--font-body-family);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-medium);
-    line-height: var(--line-height-normal);
-    font-feature-settings: "cv01" 1;
-  }
-
-  .typo-label {
-    font-family: var(--font-body-family);
-    font-size: var(--font-size-2xs);
-    font-weight: var(--font-weight-medium);
-    line-height: var(--line-height-reading);
-    letter-spacing: var(--tracking-wider);
-    text-transform: uppercase;
-    font-feature-settings: "cv01" 1;
-  }
-
-  /* Meta line of the brand system: monospace capitals, widely tracked. */
-  .typo-overline {
-    font-family: var(--font-mono-family);
-    font-size: var(--font-size-2xs);
-    font-weight: var(--font-weight-medium);
-    line-height: var(--line-height-reading);
-    letter-spacing: var(--tracking-widest);
-    text-transform: uppercase;
-    color: var(--muted-foreground);
-  }
-
   .typo-caption {
     font-family: var(--font-body-family);
     font-size: var(--font-size-2xs);
@@ -838,79 +758,6 @@
     line-height: var(--line-height-reading);
     letter-spacing: var(--tracking-wide);
     font-feature-settings: "cv01" 1;
-  }
-
-  .typo-kpi {
-    font-family: var(--font-display-family);
-    font-size: var(--font-size-2xl);
-    font-weight: var(--font-weight-bold);
-    line-height: var(--line-height-tight);
-    letter-spacing: var(--tracking-heading);
-    font-feature-settings: "tnum" 1, "ss01" 1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .typo-kpi-hero {
-    font-family: var(--font-display-family);
-    font-size: var(--font-size-3xl);
-    font-weight: var(--font-weight-semibold);
-    line-height: var(--line-height-dense);
-    letter-spacing: var(--tracking-display);
-    font-feature-settings: "tnum" 1, "ss01" 1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .typo-kpi-sm {
-    font-family: var(--font-display-family);
-    font-size: var(--font-size-lg);
-    font-weight: var(--font-weight-semibold);
-    line-height: var(--line-height-snug);
-    letter-spacing: var(--tracking-heading);
-    font-feature-settings: "tnum" 1, "ss01" 1;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .typo-mono {
-    font-family: var(--font-mono-family);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-regular);
-    line-height: var(--line-height-normal);
-    font-feature-settings: "tnum" 1, "zero" 1;
-    font-variant-numeric: tabular-nums slashed-zero;
-  }
-
-  .typo-mono-sm {
-    font-family: var(--font-mono-family);
-    font-size: var(--font-size-2xs);
-    font-weight: var(--font-weight-regular);
-    line-height: var(--line-height-reading);
-    font-feature-settings: "tnum" 1, "zero" 1;
-    font-variant-numeric: tabular-nums slashed-zero;
-  }
-
-  .typo-mono-strong {
-    font-family: var(--font-mono-family);
-    font-size: var(--font-size-sm);
-    font-weight: var(--font-weight-bold);
-    line-height: var(--line-height-normal);
-    font-feature-settings: "tnum" 1, "zero" 1;
-    font-variant-numeric: tabular-nums slashed-zero;
-  }
-
-  [data-density="compact"] .typo-body,
-  [data-density="compact"] .typo-mono,
-  .compact .typo-body,
-  .compact .typo-mono {
-    font-size: var(--font-size-xs);
-    line-height: var(--line-height-compact);
-  }
-
-  [data-density="compact"] .typo-body-sm,
-  [data-density="compact"] .typo-mono-sm,
-  .compact .typo-body-sm,
-  .compact .typo-mono-sm {
-    font-size: var(--font-size-2xs);
-    line-height: var(--line-height-reading);
   }
 
   .icon-button {
@@ -951,13 +798,4 @@
       padding: var(--space-4);
     }
   }
-}
-
-/* Optional semantic spacing helpers without overriding Tailwind scale names */
-.space-y-md > :not([hidden]) ~ :not([hidden]) {
-  margin-top: var(--space-4);
-}
-
-.space-y-lg > :not([hidden]) ~ :not([hidden]) {
-  margin-top: var(--space-4);
 }

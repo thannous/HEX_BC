@@ -2,7 +2,7 @@ import { briefSummary } from "@/lib/affaires/brief-context";
 import "server-only";
 
 import { useLabels } from "@/lib/affaires/document-triage";
-import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, documentUseSchema, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
+import { AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS, annexUse, type AffaireIntakeDocumentKind } from "@/lib/affaires/intake";
 import { readAffaireDocumentPreview } from "@/lib/affaires/intake-document-preview";
 import { requireAffaireAccess } from "@/lib/affaires/access-server";
 import { readAffaireBriefDraft } from "@/lib/affaires/intake-brief-server";
@@ -28,8 +28,8 @@ async function affaireAccess(projectId: string) {
 }
 
 function kindLabel(kind: string, use: unknown) {
-  const role = documentUseSchema.safeParse(use);
-  return kind === "annexes" && role.success ? useLabels[role.data]
+  const role = annexUse(kind, use);
+  return role ? useLabels[role]
     : AFFAIRE_INTAKE_DOCUMENT_KIND_LABELS[kind as AffaireIntakeDocumentKind] ?? "À classer";
 }
 

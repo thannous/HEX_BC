@@ -45,7 +45,7 @@ export function AffaireRegisterCard({
   if (errorMessage) {
     return (
       <section className="affaire-register" aria-label="Points à traiter">
-        <JourneySectionHeader title="Points à traiter" titleHidden tag={isReadOnly ? READ_ONLY_TAG : null} />
+        <JourneySectionHeader title="Points à traiter" tag={isReadOnly ? READ_ONLY_TAG : null} />
         <RegisterCard flush>
           <RegisterCardNote role="alert" className="border-t-0">{errorMessage}</RegisterCardNote>
         </RegisterCard>
@@ -71,7 +71,6 @@ export function AffaireRegisterCard({
       {/* The page's head holds the section's name and its actions: this one shows only what is left to say. */}
       {inHead && !isReadOnly && !nonSupplied ? <h2 className="sr-only">Points à traiter</h2> : <JourneySectionHeader
         title="Points à traiter"
-        titleHidden
         tag={isReadOnly ? READ_ONLY_TAG : null}
         context={nonSupplied ? <RegisterNonSupplied projectId={props.projectId} items={nonSupplied} /> : null}
         actions={inHead ? undefined : actions}

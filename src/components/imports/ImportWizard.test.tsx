@@ -164,6 +164,21 @@ describe("ImportWizard", () => {
     expect(importFileMock).toHaveBeenCalledWith(file, { headerRowNumber: 3 });
   });
 
+  it("announces once a file it cannot read: a PDF without readable tables, or another format", async () => {
+    reviewTabularPdfFileMock.mockRejectedValue(new Error("Lecture fictive interrompue."));
+    const user = userEvent.setup({ applyAccept: false });
+    const { container } = render(<ImportWizard />);
+    const choose = (name: string) =>
+      user.upload(container.querySelector("#import-file-input") as HTMLInputElement, new File(["contenu fictif"], name));
+
+    await choose("devis.pdf");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Lecture fictive interrompue.");
+
+    await user.click(screen.getByRole("button", { name: "Choisir un autre fichier" }));
+    await choose("devis.txt");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Le format .txt n'est pas supporté.");
+  });
+
   it("re-shows the success CTA after importing another file", async () => {
     let flowState = createFlowState({
       lastImportId: "import-1",

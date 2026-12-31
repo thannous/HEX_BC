@@ -1,5 +1,5 @@
 import { isAirNetwork } from "@/lib/takeoff/trade-keys";
-import { orientation, orientationGap, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { foldedAngle, orientation, orientationGap, type Segment } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { isTubeSize } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 
@@ -21,7 +21,7 @@ export function sizePrintedAlong(labels: readonly LabelBlock[]): (axis: Segment,
     const ux = (x1 - x0) / length, uy = (y1 - y0) / length, theta = orientation({ x0, y0, x1, y1 });
     return sizes.some(({ centre, angle, height }) => {
       const along = (centre.x - x0) * ux + (centre.y - y0) * uy, across = Math.abs((centre.y - y0) * ux - (centre.x - x0) * uy);
-      return along >= 0 && along <= length && across <= width / 2 + REACH * height && orientationGap(((angle % Math.PI) + Math.PI) % Math.PI, theta) <= ANGLE;
+      return along >= 0 && along <= length && across <= width / 2 + REACH * height && orientationGap(foldedAngle(angle), theta) <= ANGLE;
     });
   };
 }

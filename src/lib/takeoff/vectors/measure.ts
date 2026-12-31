@@ -573,7 +573,7 @@ export function measureNetworks(input: {
   // A size goes on past the gaps of its pipe's line, and not onto a pipe of another pen (size-gaps.ts); its length does not.
   let continued = neighbours;
   if (seeds.length) {
-    const apart = inOtherPens(model, runs, segments, input.labels);
+    const apart = inOtherPens(model, runs, segments, input.labels, allStrokes);
     continued = neighbours.map((others, id) => others.filter((other) => !apart(id, other)));
     for (const [one, other] of runsAcrossGaps(result, runIndex, neighbours, input.labels, closed, cutEnds)) { continued[one].push(other); continued[other].push(one); }
   }
@@ -629,7 +629,7 @@ export function measureNetworks(input: {
   // A page whose labels end between edges as far apart as the size they print draws its pipes at their true width: its
   // tubes are read by that width (tubes/read-tubes.ts), and the runs of its strokes only stand where no tube does. A pen
   // that draws no tube, single lines beside pipes of another colour, keeps its runs as they are.
-  const tubes = input.denominator === null ? null : measureTubes({ model, labels: readLabels, denominator: input.denominator, classes, excluded: excludedBoxes });
+  const tubes = input.denominator === null ? null : measureTubes({ model, allStrokes, labels: readLabels, denominator: input.denominator, classes, excluded: excludedBoxes });
   const tubeSaid = (tubes?.runs ?? []).map((run, id) => (tubes && run.network === null && run.attached !== "label" ? saidOf(tubes.edgeStyles[tubes.pens[id]]) : undefined));
   tubeSaid.forEach((said, id) => { if (said !== undefined) for (const candidate of tubes!.runs[id].candidates) settled.add(candidate); });
   const pipes = tubeSaid.flatMap((said, id) => (said === "autre" ? [] : [id]));

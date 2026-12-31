@@ -1,17 +1,18 @@
 import "server-only";
 
+import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { sealedTakeoffPlanSources } from "@/lib/takeoff/attested-plan-source";
 import { VectorPageRecordSchema } from "@/lib/takeoff/vectors/persistence";
-import { sheetLookError, sheetLookFailure, type DrawingCheckAccess } from "./access-server";
+import { assertAskedHere, sheetLookError, sheetLookFailure, type DrawingCheckAccess } from "./access-server";
 import { checkResultSchema } from "./check-answer";
 import type { DrawingCheckLaunch, DrawingCheckPreview, DrawingCheckView } from "./check-contracts";
 import { linesThatCount, rereadCheck, tenOfReading } from "./check-holds";
 import { readStoredLines } from "./check-lines-server";
 import { planCheck } from "./check-request-server";
-import { assertAskedHere, isMasked, lastDoneOn, launchSheetLook, lookEnd, READ_FAILURE, VIEW_COLUMNS } from "./look-server";
+import { isMasked, lastDoneOn, launchSheetLook, lookEnd, READ_FAILURE, VIEW_COLUMNS } from "./look-server";
 import { cardPrice, offerSheetLookPayment, sealedNanoUsd } from "./payment-server";
-import { CARD_ARRIVED, DRAWING_CHECK, SHEET_CARD } from "./reader";
+import { CARD_ARRIVED, DRAWING_CHECK } from "./reader";
 import { runDrawingCheck } from "./run-server";
 import { openWholeSheet } from "./sheet-server";
 
@@ -70,7 +71,7 @@ export async function previewDrawingCheck(access: DrawingCheckAccess, vectorPage
 export async function launchDrawingCheck(access: DrawingCheckAccess, { vectorPageId, lastCheckId, ...shown }: DrawingCheckLaunch): Promise<{ id: string }> {
   const page = await pageOfReading(access, vectorPageId);
   const { id } = await launchSheetLook(access, { ...shown, ...page.of, last: lastCheckId,
-    reader: { provider: SHEET_CARD.provider, model: SHEET_CARD.model, effort: DRAWING_CHECK.effort, promptVersion: DRAWING_CHECK.promptVersion },
+    reader: { effort: DRAWING_CHECK.effort, promptVersion: DRAWING_CHECK.promptVersion },
     open: async () => {
       const { sha256, ...opened } = await openCheck(access, page);
       return { sha256, price: opened.check, run: (started, reader) => runDrawingCheck({ ...started, ...opened }, reader) };
@@ -89,7 +90,7 @@ export async function readDrawingChecks(access: DrawingCheckAccess): Promise<Dra
     .eq("tenant_id", tenantId).eq("project_id", project.id).eq("kind", "check").in("reader->>vectorPageId", ids));
   if (looks.error || !looks.data) throw sheetLookFailure(looks.error ?? { message: "" }, READ_FAILURE);
   const latest = looks.data.filter(({ failure }) => failure !== CARD_ARRIVED).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)), now = Date.now();
-  const views: Array<Omit<DrawingCheckView, "found">> = [], reread = new Map<string, ReturnType<typeof rereadCheck>>();
+  const views: Array<Omit<DrawingCheckView, "found">> = [], ids: string[] = [], rereads: Array<() => Promise<ReturnType<typeof rereadCheck>>> = [];
   for (const { id, scale } of pages.data) {
     const own = latest.filter(({ vectorPageId }) => vectorPageId === id);
     if (!own.length) continue;
@@ -100,10 +101,13 @@ export async function readDrawingChecks(access: DrawingCheckAccess): Promise<Dra
     const { result, finishedAt } = done, drawn = VectorPageRecordSchema.shape.scale.safeParse(scale);
     if (!result || !drawn.success) throw sheetLookFailure({ message: "" }, READ_FAILURE);
     const { doubts } = result;
-    // What is counted several times depends on every line of the sheet, the other doubts on their own lines.
-    const stored = !doubts.length ? [] : await readStoredLines(access, id, doubts.some(({ kind }) => kind === "repeated") ? undefined : doubts.flatMap(({ lines }) => lines.map((line) => line.id)));
-    reread.set(id, rereadCheck({ result, finishedAt }, { scale: drawn.data }, stored, earlier));
+    ids.push(id);
+    rereads.push(async () => {
+      // What is counted several times depends on every line of the sheet, the other doubts on their own lines.
+      const stored = !doubts.length ? [] : await readStoredLines(access, id, doubts.some(({ kind }) => kind === "repeated") ? undefined : doubts.flatMap(({ lines }) => lines.map((line) => line.id)));
+      return rereadCheck({ result, finishedAt }, { scale: drawn.data }, stored, earlier);
+    });
   }
-  const ids = [...reread.keys()], found = tenOfReading([...reread.values()]);
+  const found = tenOfReading(await mapWithConcurrency(rereads, 4, (reread) => reread()));
   return views.map((view) => ({ ...view, found: found[ids.indexOf(view.vectorPageId)] ?? null }));
 }

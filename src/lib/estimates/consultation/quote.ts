@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { offerCents, packMatches, type Batch, type Recipient } from "./drafts";
+import { offerCents, pricedAsRequested, type Batch, type Recipient } from "./drafts";
 
 export type QuoteLine = { position: string; text: string };
 
@@ -28,11 +28,10 @@ export function suggestQuoteLine(text: string, batch: Batch, recipient: Recipien
 
 export function offerSummary(batch: Batch, r: Recipient) {
   let total = new Decimal(0), answered = 0, requested = 0;
-  let comparable = (r.kind ?? "supply") === "supply";
+  let comparable = true;
   for (const [i, article] of r.articles.entries()) {
     const line = batch.lines[i];
-    if (article.excluded || article.unitOnly || article.title !== line.title || article.details !== line.details ||
-      article.ref || line.provisional || !packMatches(line.quantity, article.pack)) comparable = false;
+    if (article.excluded || !pricedAsRequested(line, article, r.kind)) comparable = false;
     if (article.excluded) continue;
     requested++;
     const cents = offerCents(article.price);

@@ -1,6 +1,7 @@
 import { PDFDocument, PDFName } from "pdf-lib";
 import { copySheetGroup } from "./pdf-part-pages";
 import { z } from "zod";
+import { sha256Hex } from "../browser-digest";
 import { affaireIntakeDocumentKindSchema, type AffaireIntakeDocumentKind } from "./intake";
 
 const lineageSchema = z.strictObject({
@@ -15,13 +16,9 @@ const lineageSchema = z.strictObject({
 type Lineage = z.infer<typeof lineageSchema>;
 const prefix = "MergeOneSplit/1 ";
 const options = { useObjectStreams: false, updateFieldAppearances: false };
-const sha = async (bytes: Uint8Array) =>
-  Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes))), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
 async function fingerprint(doc: PDFDocument) {
   doc.setKeywords([""]);
-  return sha(await doc.save(options));
+  return sha256Hex(await doc.save(options));
 }
 const lineage = (doc: PDFDocument) => {
   const key = doc.getKeywords() ?? "";
@@ -37,7 +34,7 @@ export async function splitDossierPdf(
   categories: AffaireIntakeDocumentKind[],
 ) {
   const original = await PDFDocument.load(bytes, { updateMetadata: false });
-  if ((await sha(bytes)) !== sha256) throw Error("Le document a changé depuis sa lecture.");
+  if ((await sha256Hex(bytes)) !== sha256) throw Error("Le document a changé depuis sa lecture.");
   if (original.getPageCount() !== categories.length || categories.length < 2 || categories.length > 1000)
     throw new Error("La sélection doit couvrir les 2 à 1 000 pages du document.");
   const groups: { category: AffaireIntakeDocumentKind; pages: number[] }[] = [];
@@ -91,7 +88,7 @@ export async function reassembleDossierPdf(
   if (pages.size !== first.count) throw new Error("Il manque des pages pour reconstituer le document.");
   const original = await readOriginal?.(first.source);
   if (original) {
-    if ((await sha(original)) !== first.sha256) throw Error("Le PDF d’origine a changé.");
+    if ((await sha256Hex(original)) !== first.sha256) throw Error("Le PDF d’origine a changé.");
     return original;
   }
   if (docs.some((d) => d.catalog.has(PDFName.of("OCProperties"))))

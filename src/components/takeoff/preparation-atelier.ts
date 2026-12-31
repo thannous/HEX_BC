@@ -2,7 +2,7 @@ import type { TakeoffVectorViews } from "./review/AtelierVectorViews";
 import type { RegisterFilter } from "./atelier/atelier-register";
 import { UUID_PATTERN } from "@/lib/value-guards";
 import { atelierProofHref } from "@/lib/takeoff/atelier-proof";
-import { atelierCountProof, ATELIER_COUNT_PARAM, manualSheets } from "./atelier-review-navigation";
+import { atelierCountProof, atelierProofs, ATELIER_COUNT_PARAM } from "./atelier-review-navigation";
 import { fetchItemTable } from "@/lib/takeoff/item-table-client";
 import { readItemTableAddress } from "@/lib/takeoff/item-table-query";
 import { takeoffReviewHref } from "@/lib/takeoff/review-href";
@@ -65,18 +65,14 @@ export async function preparationAtelierHref(input: {
   while (!signal.aborted) {
     const { page, scope } = await fetchItemTable(projectId, address, true, { signal });
     if (signal.aborted || scope.kind !== "plan" || scope.planKey !== planKey) return fallback;
-    const sheets = page.lines.flatMap(row => row.readings.flatMap(({ answer, planKey: key }) => {
-      if (!answer || key !== planKey || answer.jobId !== jobId) return [];
-      const pages = new Set(answer.observations.flatMap(obs => obs.page === null ? [] : [obs.page]));
-      const manual = manualSheets(answer);
-      if (manual.length) pages.add(manual.includes(input.page) ? input.page : manual[0]);
+    const sheets = page.lines.flatMap(row => {
+      const mine = { ...row, readings: row.readings.filter(({ answer, planKey: key }) => key === planKey && answer?.jobId === jobId) };
+      const proofs = atelierProofs(mine, planKey, true, input.page);
       // Counting also covers sheets without a recorded observation. Only reopen the exact count in scope.
-      if (resumeCount && row.itemId === previous.get("ligne") && answer.answerId === previous.get("lecture")
-        && atelierCountProof(row, answer.answerId, input.page)) pages.add(input.page);
-      return [...pages].map(number => ({
-        answerId: answer.answerId, itemId: row.itemId, page: number, hasVectorReference: false,
-      }));
-    }));
+      const count = resumeCount && row.itemId === previous.get("ligne")
+        ? atelierCountProof(mine, previous.get("lecture") ?? "", input.page) : null;
+      return (count ? [...proofs, count] : proofs).map(proof => ({ ...proof, hasVectorReference: false }));
+    });
     const saved = sameSheet && sheets.find(sheet => sheet.itemId === previous.get("ligne") &&
       sheet.answerId === previous.get("lecture") && sheet.page === Number(previous.get("feuille")));
     const preferred = resume && sheets.find(sheet => sheet.itemId === previous.get("ligne") && sheet.page === input.page);

@@ -16,6 +16,18 @@ export function runSegment(run: Run): Segment {
   };
 }
 
+/** What is left of a run once stretches of its axis are taken out, no piece of `least` or less; the run itself where none is. */
+export function withoutStretches(run: Run, taken: readonly Interval[], least: number): Run[] {
+  if (taken.length === 0) return [run];
+  const pieces: Run[] = [];
+  let cursor = run.a;
+  for (const [lo, hi] of [...[...taken].sort((one, other) => one[0] - other[0]), [run.b, run.b]]) {
+    if (lo - cursor > least) pieces.push({ ...run, a: cursor, b: lo, breaks: run.breaks.filter((point) => point > cursor && point < lo) });
+    cursor = Math.max(cursor, hi);
+  }
+  return pieces;
+}
+
 /** Project a shorter mark onto the axis. Keep the actual interval on BOTH runs, including for a reversed mark. */
 function overlap(axis: Run, mark: Run, segment: Segment): Omit<Overlap, "id"> | null {
   const t0 = segment.x0 * axis.u.x + segment.y0 * axis.u.y;
@@ -89,18 +101,7 @@ export function trimEnclosedTint(tint: Run, outlines: readonly Run[], styles: re
       }
     }
   }
-  if (covered.length === 0) return [tint];
-  const kept: Run[] = [];
-  const keep = (a: number, b: number) => {
-    if (b - a > 1e-6) kept.push({ ...tint, a, b, breaks: tint.breaks.filter((point) => point > a && point < b) });
-  };
-  let cursor = tint.a;
-  for (const [lo, hi] of union(covered)) {
-    keep(cursor, lo);
-    cursor = hi;
-  }
-  keep(cursor, tint.b);
-  return kept;
+  return withoutStretches(tint, covered, 1e-6);
 }
 
 /** Source geometry is clipped to its own section of the pipe before a surviving fitting is drawn again. */

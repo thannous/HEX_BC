@@ -67,7 +67,7 @@
 .upload:hover {
   background: var(--quiet);
 }
-.page :where(button, input, select, summary):focus-visible,
+.page :where(button, input, select):focus-visible,
 .upload:focus-within {
   outline: 2px solid var(--action);
   outline-offset: 2px;
@@ -420,7 +420,6 @@
 }
 .evidence > button {
   gap: var(--space-1);
-  list-style: none;
   width: fit-content;
 }
 .evidence[data-open] > button svg {
@@ -604,7 +603,7 @@
   }
 }
 @media (pointer: coarse) {
-  .page :where(button, select, input, summary, .upload) {
+  .page :where(button, select, input, .upload) {
     min-height: 44px;
   }
   .line input {
@@ -651,8 +650,4 @@
 }
 .page .query input {
   width: auto;
-}
-.page .matrix > button {
-  height: auto;
-  white-space: normal;
 }

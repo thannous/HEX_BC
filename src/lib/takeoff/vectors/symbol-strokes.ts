@@ -1,7 +1,7 @@
-import { angleGap, boxContains, distance, returnsToStart, ringArea, segmentLength, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
+import { angleGap, boxCentre, boxContains, distance, pathPoints, pointsBox, returnsToStart, ringArea, segmentLength, SegmentIndex, type Point } from "@/lib/takeoff/vectors/geometry";
 import { BAND_MAX_PT } from "@/lib/takeoff/vectors/measure-tolerances";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
-import { triangleEdges, wideLines } from "@/lib/takeoff/vectors/pipe-outlines";
+import { sharedEdges, wideLines } from "@/lib/takeoff/vectors/pipe-outlines";
 import type { sizePrintedAlong } from "@/lib/takeoff/vectors/sized-strokes";
 
 // What the pen of a network draws besides its pipes, told by its shape alone:
@@ -46,7 +46,7 @@ export function buildingPens({ extraction, groupOf, groups, pathSegment }: PageM
   const { points } = extraction, shapes = groups.map(() => 0), drawn = groups.map(() => 0);
   extraction.paths.forEach(({ start, count, closed, group }, id) => {
     if (pathSegment[id] < 0 || count !== 5 || !(closed || returnsToStart(points, start, count))) return;
-    const corners = Array.from({ length: 4 }, (_, k): Point => ({ x: points[2 * (start + k)], y: points[2 * (start + k) + 1] }));
+    const corners = pathPoints(points, start, 4);
     if (widthOf(corners) <= SMALL_PT) return;
     shapes[groupOf[group]] += 1;
     drawn[groupOf[group]] += corners.reduce((sum, corner, k) => sum + distance(corner, corners[(k + 1) % corners.length]), 0);
@@ -58,7 +58,7 @@ export function buildingPens({ extraction, groupOf, groups, pathSegment }: PageM
 export function symbolStrokes(model: PageModel, read: readonly number[], sized: ReturnType<typeof sizePrintedAlong>): { symbols: Set<number>; surfaces: Set<number> } {
   const { extraction, pathSegment } = model, { points, paths } = extraction, at = readStrokes(model);
   const symbols = new Set<number>(), surfaces = new Set<number>(), measured = new Set(read), wide = new Set(wideLines(model, BAND_MAX_PT).flatMap(({ segments }) => segments));
-  const cornersOf = (start: number, count: number) => Array.from({ length: count }, (_, k): Point => ({ x: points[2 * (start + k)], y: points[2 * (start + k) + 1] }));
+  const cornersOf = (start: number, count: number) => pathPoints(points, start, count);
   const edges = new Map<string, Set<number>>();
   // The ends of the longer strokes: a head that two of them reach is drawn along their pipe.
   const ends = read.flatMap((id) => {
@@ -69,8 +69,8 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
   const inkOf = (id: number) => model.groupOf[model.segmentStyle[id]];
   /** The longer strokes of a shape's ink, its own sides apart, that end by it. */
   const reaching = (first: number, corners: readonly Point[]) => {
-    const xs = corners.map(({ x }) => x), ys = corners.map(({ y }) => y), box = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-    return new Set(endIndex.near({ x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }, Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2 + FITTING_PT)
+    const box = pointsBox(corners);
+    return new Set(endIndex.near(boxCentre(box), Math.max(box.x1 - box.x0, box.y1 - box.y0) / 2 + FITTING_PT)
       .filter((end) => (ends[end].id < first || ends[end].id >= first + corners.length) && inkOf(ends[end].id) === inkOf(first) && boxContains(box, ends[end], FITTING_PT)).map((end) => ends[end].id));
   };
   /** Whether the measure reads a side of a shape: those that filled triangles share are left out already. */
@@ -103,7 +103,7 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
       if (acrossOf(corners) <= ROUND_MAX_PT) take(id);
       return;
     }
-    if (around > 4 * DOT_PT && around <= 4 * SMALL_PT && Math.abs(ringArea(points, path.start, path.count)) >= COMPACT * (around / 4) ** 2) {
+    if (around > 4 * DOT_PT && around <= 4 * SMALL_PT && ringArea(points, path.start, path.count) >= COMPACT * (around / 4) ** 2) {
       if (sides === 4) for (const stroke of insideSquare(first, corners)) symbols.add(stroke);
       return take(id);
     }
@@ -124,9 +124,9 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
     }));
     for (const id of group) take(id, whole && !named ? symbols : surfaces);
   }
-  for (const { triangles } of triangleEdges(model).values()) {
-    if (triangles.size !== 2) continue;
-    const halves = [...triangles.values()], [[from, a, to], [, b]] = halves.map(({ triangle: { segment }, side }) => [0, 2, 1].map((step) => ({ x: at(segment + ((side + step) % 3)).x0, y: at(segment + ((side + step) % 3)).y0 })));
+  for (const { triangles: halves } of sharedEdges(model)) {
+    if (halves.length !== 2) continue;
+    const [[from, a, to], [, b]] = halves.map(({ triangle: { segment }, side }) => [0, 2, 1].map((step) => ({ x: at(segment + ((side + step) % 3)).x0, y: at(segment + ((side + step) % 3)).y0 })));
     // The axis runs from the notch to the tip, the end farther from both barbs.
     const [notch, tip] = distance(a, from) < distance(a, to) ? [from, to] : [to, from], long = [a, b].map((barb) => distance(barb, tip)), short = [a, b].map((barb) => distance(barb, notch));
     const alike = ([one, other]: number[]) => Math.abs(one - other) <= DART_SKEW * Math.max(one, other);
@@ -135,7 +135,7 @@ export function symbolStrokes(model: PageModel, read: readonly number[], sized: 
     for (const { triangle } of halves) for (let side = 0; side < 3; side += 1) symbols.add(triangle.segment + side);
   }
   // The filled triangles of a disc share their sides, a wide line's and its elbow's too.
-  for (const group of joined([...triangleEdges(model).values()].filter(({ triangles }) => triangles.size > 1).map(({ triangles }) => [...triangles.values()].map(({ triangle }) => triangle.segment)))) {
+  for (const group of joined(sharedEdges(model).map(({ triangles }) => triangles.map(({ triangle }) => triangle.segment)))) {
     if (3 * group.length > MOST_CORNERS) continue;
     const corners = group.flatMap((first) => [0, 1, 2].map((side) => ({ x: at(first + side).x0, y: at(first + side).y0 })));
     if (!group.some((first) => drawn(first, 3)) || !isRound(corners)) continue;
@@ -152,7 +152,7 @@ const areaOf = (a: Point, b: Point, c: Point) => Math.abs((b.x - a.x) * (c.y - a
 
 /** Whether these corners lie on a circle, all around it. That of a fan of triangles may have one at its centre. */
 function isRound(corners: readonly Point[]) {
-  const xs = corners.map(({ x }) => x), ys = corners.map(({ y }) => y), centre = { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  const centre = boxCentre(pointsBox(corners));
   const reach = Math.max(...corners.map((corner) => distance(corner, centre))), rim = corners.filter((corner) => distance(corner, centre) > ROUND * reach);
   if (rim.some((corner) => distance(corner, centre) < (1 - 2 * ROUND) * reach)) return false;
   const angles = rim.map(({ x, y }) => Math.atan2(y - centre.y, x - centre.x)).sort((a, b) => a - b).filter((angle, k, all) => k === 0 || angle - all[k - 1] > 0.01);

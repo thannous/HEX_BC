@@ -87,15 +87,20 @@ export function proposedCategory(category: AffaireIntakeDocumentKind, nature?: s
   return role && isDocumentUse(role) ? role : category;
 }
 
+/** A person chose or confirmed the category. */
+export function isManuallyClassified(document: Pick<DossierDocument, "classificationSource" | "manuallyOverriddenAt">) {
+  return document.classificationSource === "manual" || Boolean(document.manuallyOverriddenAt);
+}
+
 export function suggestedCategory(document: DossierDocument): DossierCategory | undefined {
-  if (document.classificationSource === "manual" || document.manuallyOverriddenAt) return;
+  if (isManuallyClassified(document)) return;
   const state = dossierDocumentState(document);
   if (state === "review" && savedCategory(document) === "annexes") {
     const role = proposedCategory("annexes", document.extractedMetadata.documentNature || document.fileName);
     return role === "annexes" ? undefined : role;
   }
   if (state !== "awaiting_launch" || document.detectedCategory !== "a_classer") return;
-  const hint = depositHint(document);
+  const hint = document.extractedMetadata.coverHint;
   const named = categoryFromName(document.fileName);
   // A cover can establish that a file is a quote, but not how it will be used.
   if (hint === "commercial_quote" && named === "reference_estimate") return named;
@@ -120,14 +125,12 @@ export function dossierDocumentClassificationState(
 }
 export function dossierDocumentState(document: DossierDocument) {
   const state = dossierDocumentClassificationState(document);
-  return state === "valid" && document.classificationSource !== "manual" && !document.manuallyOverriddenAt
-    ? "review"
-    : state;
+  return state === "valid" && !isManuallyClassified(document) ? "review" : state;
 }
 /** A suggestion for an editable select only. It never replaces a classification or a user's choice. */
 export function depositHint(document: DossierDocument) {
   if (dossierDocumentState(document) !== "awaiting_launch" || document.detectedCategory !== "a_classer"
-    || document.classificationSource === "manual" || document.manuallyOverriddenAt) return;
+    || isManuallyClassified(document)) return;
   return document.extractedMetadata.coverHint;
 }
 

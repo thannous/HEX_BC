@@ -8,7 +8,7 @@ import { AFFAIRE_HUB_PANELS, type AffaireHubPanel } from "@/lib/affaires/hub-pan
 import { AFFAIRE_HUB_PANEL_RESPONSE_SCHEMAS } from "@/lib/openapi/route-contracts-affaire-hub";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import type { Database } from "@/types/database";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 import { runInRequestScope } from "./react-request-cache";
 
 // One cold render of an affaire's page on a real PostgREST and PostgreSQL under RLS: how many requests it sends (the

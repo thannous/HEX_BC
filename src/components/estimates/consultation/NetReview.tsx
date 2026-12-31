@@ -64,11 +64,31 @@ export function NetReview({
       (!deal || (reuse && checked.includes(p.index))) && p.offer.tariff ? [p.offer.tariff] : [],
     );
   const repeated = !archive && new Set(prices.map((t) => t.product)).size !== prices.length;
-  const { data: impact, error } = useSWR(
+  const { data: preview, error } = useSWR(
     prices.length && !repeated ? ["review-consultation", account, prices, !!archive] : null,
     () => previewTariffs(account, prices, !archive),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   );
+  const of = <R extends { product: string; supplier: string }>(list: R[] | undefined, t: Tariff | null) =>
+    t ? list?.find((r) => r.product === t.product && r.supplier === t.supplier) : undefined;
+  const conditions = (c: { transport: string | null; until: string | null }) => [
+    c.transport === "included" ? "transport inclus" : c.transport ? "hors transport" : "",
+    c.until ? "valable jusqu'au " + frenchDateOnly(c.until) : "",
+  ];
+  // An existing tariff of the same supplier, article and date is changed in place. It keeps what the offer leaves open.
+  const replaces = (t: Tariff | null) => {
+    const old = of(preview?.replaced, t),
+      kept = of(preview?.kept, t);
+    const changes = old && [money(old.cents) + " / " + old.unit, old.active ? "" : "tarif inactif", ...conditions(old)];
+    // When a reference is validated, the row of the offer already gives the end date.
+    const keeps = kept && (!archive || old) ? conditions({ ...kept, until: archive ? kept.until : null }) : [];
+    return (
+      <small className="block font-normal">
+        {changes && <span className="block">Remplace {changes.filter(Boolean).join(", ")}</span>}
+        {keeps.some(Boolean) && <span className="block">Conserve : {keeps.filter(Boolean).join(", ")}</span>}
+      </small>
+    );
+  };
   const targets = deal
     ? batch.recipients.map((_, col) => {
         const selected = new Set(selections.filter((p) => p.col === col).flatMap((p) => batch.lines[p.index].lines));
@@ -90,7 +110,8 @@ export function NetReview({
     !archive &&
     prices.some((t) => {
       const mode = book.articles.find((a) => a.id === t.product)?.transport;
-      return mode && mode !== t.transport;
+      // An offer that says nothing takes the transport of its tariff, which only the preview knows.
+      return mode && t.transport && mode !== t.transport;
     });
   const protectedRows = items.filter((r) => r.protected);
   const allowed =
@@ -101,7 +122,7 @@ export function NetReview({
     !receipt &&
     !repeated &&
     !error &&
-    (!prices.length || !!impact) &&
+    (!prices.length || !!preview) &&
     (!reuse || !!prices.length) &&
     !invalid;
   async function submit() {
@@ -139,9 +160,15 @@ export function NetReview({
         status = "Achats transmis au brouillon. ";
       }
       if (prices.length) {
-        const result = await recordTariffs(account, prices, !archive, JSON.stringify(impact));
+        const result = await recordTariffs(account, prices, !archive, JSON.stringify(preview));
         status += "Tarifs archivés : " + result.archived + ". Références validées : " + result.applied + ".";
-        if (!result.ok) status += " Opération interrompue. Vérifiez les tarifs et les références avant de reprendre.";
+        if (!result.ok) {
+          const article = book.articles.find((a) => a.id === result.product);
+          status +=
+            " Opération interrompue" +
+            (article ? " sur " + (article.reference || article.designation) : "") +
+            ". Vérifiez les tarifs et les références avant de reprendre.";
+        }
       }
       setReceipt(status || "Les prix du devis sont déjà à jour.");
     } catch {
@@ -174,6 +201,7 @@ export function NetReview({
                 </span>
                 <b>
                   {money(t.net)} / {t.unit}
+                  {replaces(t)}
                 </b>
               </div>
             ))}
@@ -196,7 +224,7 @@ export function NetReview({
                         r.validUntil
                           ? "Valable jusqu'au " + frenchDateOnly(r.validUntil)
                           : p.offer.tariff
-                            ? "Catalogue jusqu'au " + frenchDateOnly(maxPriceValidTo(r.date))
+                            ? "Catalogue jusqu'au " + frenchDateOnly(of(preview?.kept, p.offer.tariff)?.until ?? maxPriceValidTo(r.date))
                             : "",
                         r.transport === "included" ? "Port inclus" : r.transport === "excluded" ? "Hors transport" : "",
                         r.articles[p.index].pack ? "Lot de " + number(p.offer.pack) + " " + l.unit : "",
@@ -210,6 +238,7 @@ export function NetReview({
                   </span>
                   <b>
                     {p.old === null ? "-" : money(p.old)} → {money(p.offer.net!)} / {l.unit}
+                    {!deal && replaces(p.offer.tariff)}
                   </b>
                 </div>
               );
@@ -277,6 +306,7 @@ export function NetReview({
                   {p.offer.tariff ? (
                     <b>
                       {p.product?.price != null ? money(p.product.price) : "-"} → {money(p.offer.net!)}
+                      {replaces(p.offer.tariff)}
                     </b>
                   ) : (
                     p.offer.reason
@@ -290,10 +320,10 @@ export function NetReview({
             Dans le chiffrage, vérifiez les lignes retenues et choisissez les tarifs à conserver dans le catalogue.
           </p>
         )}
-        {!!impact && !archive && (
+        {preview && !archive && (
           <>
-            <h3>Coût direct des ouvrages ({impact.length})</h3>
-            {impact.map((a) => (
+            <h3>Coût direct des ouvrages ({preview.impact.length})</h3>
+            {preview.impact.map((a) => (
               <div className={css.row} key={a.id}>
                 <span>
                   {a.name} - {a.direct ? "Direct" : "Indirect"}
@@ -312,7 +342,8 @@ export function NetReview({
         {repeated && <p role="alert">Choisissez une seule référence par article.</p>}
         {!!error && (
           <p role="alert">
-            Prévisualisation impossible. Vérifiez les références, les dates, les unités et les droits de validation.
+            Prévisualisation impossible. Vérifiez les références, les dates, les unités, le transport et les droits de
+            validation.
           </p>
         )}
         {invalid && (

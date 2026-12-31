@@ -55,6 +55,7 @@ import { toSafeEstimateErrorLogDetails } from "@/lib/estimates/logging";
 import { isLikelyLargeEstimate } from "@/lib/estimates/large-estimate-hint";
 import { assertEstimateVersionUnchanged, readAllEstimateItems } from "@/lib/estimates/read-all-items-server";
 import { listEstimateProjectVersions, listEstimateVersionVariants } from "@/lib/estimates/version-list-server";
+import { estimateVersionParam } from "@/lib/estimates/version-param";
 import { canAccessApprovalResource, canAccessOwnerResource } from "@/lib/estimates/server-context";
 import { verifyEstimateSeal } from "@/lib/estimates/version-seal-server";
 import { formatDay } from "@/lib/format/fr";
@@ -383,7 +384,7 @@ async function renderEstimateV3Detail(input: {
         </div>
         <div className={reading.sidebar}>
           {/* Chaque version dans sa devise, comme l'en-tête et le résumé (revue Codex de la PR #44, F2). */}
-          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} inVersionCurrency />
+          <EstimateTimeline currentVersionId={versionId} versions={versionTimeline.items} pagination={versionTimeline.pagination} />
           {input.approvalJournal ? (
             <EstimateApprovalDecisionJournalCard versionId={versionId} initialJournal={input.approvalJournal} />
           ) : null}
@@ -402,7 +403,7 @@ type DetailParams = Readonly<{
 }>;
 
 export default async function EstimateDetailPage({ params, searchParams }: DetailParams) {
-  const { versionId } = await params;
+  const versionId = await estimateVersionParam(params);
   // Both readers below share this request-scoped access check. The revision
   // is a hint for choosing the placeholder, never a source of displayed data.
   const access = readApprovalVersionAccess(versionId);
@@ -575,7 +576,6 @@ async function renderDetail(versionId: string, searchParams: DetailParams["searc
             currentVersionId={versionId}
             versions={versionTimeline.items}
             pagination={versionTimeline.pagination}
-            inVersionCurrency
           />
           {approvalJournal ? (
             <EstimateApprovalDecisionJournalCard

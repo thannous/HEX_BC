@@ -10,25 +10,30 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Disclosure } from "@/components/ui/disclosure";
 import { posteMeasure } from "@/lib/takeoff/manual-poste-contracts";
+import { foldWords } from "@/lib/text/fold";
 import { cn } from "@/lib/utils";
 
-const measures = [
+/** What a poste of the plan is measured in, with the icon the list of postes shows too. */
+export const measures = [
   { unit: "u", label: "Pièce", Icon: CircleDot },
   { unit: "m", label: "Longueur", Icon: Spline },
   { unit: "m²", label: "Surface", Icon: SquareDashed },
 ];
 
-const normalize = (label: string) => label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-  .replace(/[ø⌀]/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+/** Where a poste stands in the quote: the last section alone does not tell one building from the next. */
+export function sectionPath(item: ItemListSnapshotItem) {
+  return (item.sections ?? []).map((section) => section.title).filter(Boolean).join(" / ");
+}
 
 /** A suggestion is never selected implicitly. Numbers distinguish diameters, even in otherwise identical labels. */
-export function nearbyPostes(items: readonly ItemListSnapshotItem[], onPlan: ReadonlySet<string> | undefined, label: string, unit: string) {
-  const name = normalize(label);
-  if (!name || !posteMeasure(unit)) return [];
+export function nearbyPostes(items: readonly ItemListSnapshotItem[], label: string, unit: string) {
+  const name = foldWords(label);
+  const measure = posteMeasure(unit);
+  if (!name || !measure) return [];
   const tokens = name.split(" ");
   return items.flatMap((item) => {
-    if (posteMeasure(item.expectedUnit) !== posteMeasure(unit) || (item.origin?.kind !== "manual" && !onPlan?.has(item.id))) return [];
-    const other = normalize(item.label);
+    if (posteMeasure(item.expectedUnit) !== measure) return [];
+    const other = foldWords(item.label);
     if (name === other) return [{ item, exact: true, score: 2 }];
     if (name.length < 3) return [];
     const words = other.split(" ");
@@ -118,7 +123,7 @@ export function PosteOnPlanForm({ planName, input, label, onLabel, unit, onUnit,
                 className="flex h-auto min-h-10 w-full items-center gap-2 whitespace-normal px-2 py-1 text-left hover:bg-muted pointer-coarse:min-h-11">
                 <span className="min-w-0 flex-1 break-words text-foreground">
                   {item.label} · {item.expectedUnit}
-                  <span className="block text-muted-foreground">{[item.sections?.at(-1)?.title, item.qualifiers?.network,
+                  <span className="block text-muted-foreground">{[sectionPath(item), item.qualifiers?.network,
                     item.qualifiers?.material, item.qualifiers?.diameter].filter(Boolean).join(" · ")}</span>
                 </span>
                 <span className="flex items-center gap-1 font-medium">Utiliser <ArrowRight className="size-3" aria-hidden="true" /></span>

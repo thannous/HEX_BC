@@ -10,7 +10,8 @@ import type { FileInfo, Option } from "./selection";
 export type Context = AuthenticatedTenantContext & {
   has: (option: Option) => boolean;
 };
-export type Output = FileInfo & { read: () => Promise<Uint8Array> };
+/** `read` gives null for the file of an unfinished quote. */
+export type Output = FileInfo & { read: () => Promise<Uint8Array | null> };
 export type Sheet = {
   title: string;
   headers: string[];
@@ -18,7 +19,7 @@ export type Sheet = {
 };
 
 export async function rows<T>(read: () => CompleteRowsQuery<T, unknown>): Promise<T[]> {
-  const result = await readAllRows(read);
+  const result = await readAllRows(read, { pageSize: 1000 });
   if (result.error || !result.data) throw new Error("Lecture incomplète.");
   return result.data;
 }

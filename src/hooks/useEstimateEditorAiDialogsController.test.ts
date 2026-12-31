@@ -1,18 +1,12 @@
 // @vitest-environment jsdom
 
 import { act, cleanup, renderHook } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
-
-vi.mock("@/lib/estimates/ai-draft-availability", () => ({
-  isEstimateAiDraftEnabled: vi.fn(),
-}));
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   useEstimateEditorAiDialogsController,
   type EstimateEditorAiDialogsControllerInput,
 } from "@/hooks/useEstimateEditorAiDialogsController";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateVersionRow } from "@/lib/estimates/editor-items";
 
 type HarnessProps = Pick<
@@ -35,23 +29,6 @@ function createVersion(id = "version-1") {
   } as Pick<EstimateVersionRow, "id" | "project_id">;
 }
 
-function createSummary(
-  versionId = "version-1",
-  overrides: Partial<VersionZeroDraftSummary> = {}
-): VersionZeroDraftSummary {
-  return {
-    versionId,
-    projectId: `project-${versionId}`,
-    hasConfirmedBrief: true,
-    confirmedBriefId: "brief-1",
-    isVersionEmpty: true,
-    canGenerate: true,
-    availableLots: ["Lot A"],
-    activeDraft: null,
-    ...overrides,
-  };
-}
-
 function defaultProps(overrides: Partial<HarnessProps> = {}): HarnessProps {
   return {
     routeVersionId: "version-1",
@@ -70,9 +47,6 @@ function defaultProps(overrides: Partial<HarnessProps> = {}): HarnessProps {
 function createDependencies() {
   return {
     invalidateAfterMutation: vi.fn().mockResolvedValue(undefined),
-    refreshVersionZeroSummary: vi
-      .fn()
-      .mockResolvedValue(createSummary()),
     reportError: vi.fn(),
     resolveErrorMessage: vi.fn((message: string) => `public:${message}`),
   };
@@ -91,8 +65,6 @@ function renderController(
         ...props,
         reportError: dependencies.reportError,
         resolveErrorMessage: dependencies.resolveErrorMessage,
-        refreshVersionZeroSummary:
-          dependencies.refreshVersionZeroSummary,
         invalidateAfterMutation: dependencies.invalidateAfterMutation,
       });
       onRender?.(controller);
@@ -103,76 +75,63 @@ function renderController(
   return { ...rendered, dependencies };
 }
 
-beforeEach(() => {
-  vi.mocked(isEstimateAiDraftEnabled).mockReturnValue(true);
-});
-
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
 });
 
 describe("useEstimateEditorAiDialogsController scope resets", () => {
-  it.each(["generated"] as const)(
-    "projects empty %s dialog state on the first V1 to V2 render",
-    (dialogKind) => {
-      const renderSnapshots: Array<{
-        generatedOpen: boolean;
-        versionZeroOpen: boolean;
-        hasSummary: boolean;
-        highlightedCount: number;
-        hasGeneratedProps: boolean;
-        hasVersionZeroProps: boolean;
-      }> = [];
-      const harness = renderController(
-        defaultProps(),
-        createDependencies(),
-        (controller) => {
-          renderSnapshots.push({
-            generatedOpen:
-              controller.state.isGeneratedOuvrageDialogOpen,
-            versionZeroOpen: controller.state.isVersionZeroDialogOpen,
-            hasSummary: controller.state.versionZeroSummary !== null,
-            highlightedCount: controller.state.highlightedItemIds.size,
-            hasGeneratedProps:
-              controller.meta.generatedOuvrageDialogProps !== null,
-            hasVersionZeroProps:
-              controller.meta.versionZeroDraftDialogProps !== null,
-          });
-        }
-      );
+  it("projects empty dialog state on the first V1 to V2 render", () => {
+    const renderSnapshots: Array<{
+      generatedOpen: boolean;
+      highlightedCount: number;
+      hasGeneratedProps: boolean;
+    }> = [];
+    const harness = renderController(
+      defaultProps(),
+      createDependencies(),
+      (controller) => {
+        renderSnapshots.push({
+          generatedOpen: controller.state.isGeneratedOuvrageDialogOpen,
+          highlightedCount: controller.state.highlightedItemIds.size,
+          hasGeneratedProps:
+            controller.meta.generatedOuvrageDialogProps !== null,
+        });
+      }
+    );
 
-      act(() => {
-        harness.result.current.actions.hydrateVersionZeroSummary(
-          "version-1",
-          createSummary()
-        );
-        harness.result.current.actions.highlightItems(["line-1"]);
-        if (dialogKind === "generated") {
-          harness.result.current.actions.openGeneratedOuvrageDialog();
-        } else {
-          harness.result.current.actions.openVersionZeroDialog();
-        }
-      });
+    act(() => {
+      harness.result.current.actions.highlightItems(["line-1"]);
+      harness.result.current.actions.openGeneratedOuvrageDialog();
+    });
+    expect(renderSnapshots.at(-1)).toEqual({
+      generatedOpen: true,
+      highlightedCount: 1,
+      hasGeneratedProps: true,
+    });
 
-      renderSnapshots.length = 0;
-      harness.rerender(
-        defaultProps({
-          routeVersionId: "version-2",
-          activeVersion: createVersion("version-2"),
-        })
-      );
+    renderSnapshots.length = 0;
+    harness.rerender(
+      defaultProps({
+        routeVersionId: "version-2",
+        activeVersion: createVersion("version-2"),
+      })
+    );
 
-      expect(renderSnapshots[0]).toEqual({
-        generatedOpen: false,
-        versionZeroOpen: false,
-        hasSummary: false,
-        highlightedCount: 0,
-        hasGeneratedProps: false,
-        hasVersionZeroProps: false,
-      });
-    }
-  );
+    expect(renderSnapshots[0]).toEqual({
+      generatedOpen: false,
+      highlightedCount: 0,
+      hasGeneratedProps: false,
+    });
+
+    // Neither the dialog nor the highlights wait on V1.
+    harness.rerender(defaultProps());
+    expect(renderSnapshots.at(-1)).toEqual({
+      generatedOpen: false,
+      highlightedCount: 0,
+      hasGeneratedProps: false,
+    });
+  });
 
   it("ignores an old generated-dialog callback after navigation", async () => {
     const harness = renderController();
@@ -188,7 +147,7 @@ describe("useEstimateEditorAiDialogsController scope resets", () => {
     await act(async () => {
       await oldOnClose({ insertedCount: 2 });
     });
-    expect(harness.dependencies.invalidateAfterMutation.mock.calls).toEqual([[{ versionId: "version-1", source: "generated-ouvrage" }]]);
+    expect(harness.dependencies.invalidateAfterMutation.mock.calls).toEqual([["version-1"]]);
     act(() => {
       harness.result.current.actions.openGeneratedOuvrageDialog();
     });

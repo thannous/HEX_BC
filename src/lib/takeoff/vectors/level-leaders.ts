@@ -1,4 +1,4 @@
-import { distanceToSegment, SegmentIndex, textFrame, type Point, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, pathPoints, SegmentIndex, textFrame, type Point, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import { readStrokes, type PageModel, type PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import type { VectorText } from "@/lib/takeoff/vectors/extraction";
 import { parsePipeLabel } from "@/lib/takeoff/vectors/vocabulary";
@@ -48,7 +48,7 @@ export function levelLeaderStrokes(model: PageModel, eligible: readonly boolean[
     && (other < pathSegment[id] || other >= pathSegment[id] + paths[id].count - 1) && distanceToSegment(start, at(other)) <= TOUCH_PT);
   paths.forEach(({ start, count, closed, group }, id) => {
     if (closed || count < POINTS.least || count > POINTS.most || pathSegment[id] < 0 || !eligible[groupOf[group]]) return;
-    const line = Array.from({ length: count }, (_, k): Point => ({ x: points[2 * (start + k)], y: points[2 * (start + k) + 1] }));
+    const line = pathPoints(points, start, count);
     if (![line, [...line].reverse()].some((way) => landed(way) && free(way, id))) return;
     const known = byPen.get(group);
     if (known) known.push(id); else byPen.set(group, [id]);

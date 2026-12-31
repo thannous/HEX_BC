@@ -42,7 +42,6 @@ export function useEstimateEditorReadController(input: ReadScope & {
   readState: ReturnType<typeof useEstimateEditorReadState>;
   reloadToken: number;
   isLaborSplitEnabled: boolean;
-  autoOpenVersionZero: boolean;
   handlers: {
     getCurrentVersion: () => ReadVersion | null;
     isRecoveryRequired: boolean;
@@ -53,7 +52,7 @@ export function useEstimateEditorReadController(input: ReadScope & {
     resolveErrorMessage: (message: string) => string;
   };
 }) {
-  const { reloadToken, isLaborSplitEnabled, autoOpenVersionZero } = input;
+  const { reloadToken, isLaborSplitEnabled } = input;
   const versionId = normalizeEstimateEditorIdentity(input.versionId)!;
   const actorId = normalizeEstimateEditorIdentity(input.actorId);
   const tenantId = normalizeEstimateEditorIdentity(input.tenantId);
@@ -151,7 +150,7 @@ export function useEstimateEditorReadController(input: ReadScope & {
       active = false;
       learningController.abort();
     };
-  }, [actorId, tenantId, versionId, reloadToken, autoOpenVersionZero, setState]);
+  }, [actorId, tenantId, versionId, reloadToken, setState]);
 
   useEffect(() => {
     const last = lastLoadedRead.current;

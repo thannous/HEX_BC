@@ -10421,7 +10421,7 @@
           "Takeoff"
         ],
         "summary": "Utiliser un poste existant sur le plan affiché",
-        "description": "L’opérateur du métré ouvre la réponse du poste ou rattache un poste manuel sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
+        "description": "L’opérateur du métré ouvre la réponse du poste ou rattache un poste de la liste sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
         "parameters": [
           {
             "name": "projectId",
@@ -18994,7 +18994,7 @@
           }
         ],
         "requestBody": {
-          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions. Indiquer supportsArticleLinks si le client conserve les liens des besoins manuels vers les articles du catalogue.",
+          "description": "Périmètre et révision lus sur le compte, avec le contenu modifié. Indiquer supportsPrivateFields uniquement si le client conserve les devis joints et les notes internes. Indiquer supportsNetPrices si le client préserve aussi les fournisseurs liés, les prix retenus et leurs conditions. Indiquer supportsArticleLinks si le client conserve les liens des besoins manuels vers les articles du catalogue. Indiquer supportsSentMessages si le client conserve le texte des demandes envoyées.",
           "required": true,
           "content": {
             "application/json": {
@@ -106731,6 +106731,11 @@
                                   "requested": {
                                     "type": "boolean"
                                   },
+                                  "message": {
+                                    "description": "Texte envoyé quand le modèle personnel a remplacé celui du brouillon.",
+                                    "type": "string",
+                                    "maxLength": 262144
+                                  },
                                   "validUntil": {
                                     "type": "string"
                                   },
@@ -107218,6 +107223,11 @@
                           "requested": {
                             "type": "boolean"
                           },
+                          "message": {
+                            "description": "Texte envoyé quand le modèle personnel a remplacé celui du brouillon.",
+                            "type": "string",
+                            "maxLength": 262144
+                          },
                           "validUntil": {
                             "type": "string"
                           },
@@ -107449,6 +107459,10 @@
             "const": true
           },
           "supportsNetPrices": {
+            "type": "boolean",
+            "const": true
+          },
+          "supportsSentMessages": {
             "type": "boolean",
             "const": true
           }

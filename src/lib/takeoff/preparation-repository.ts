@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { canAccessAffaire, readAffaireRow } from "@/lib/affaires/access-server";
-import { documentUseSchema, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
+import { annexUse, isAffaireIntakeReanalysisPending } from "@/lib/affaires/intake";
 import { isSameIntakePlanGeneration } from "@/lib/affaires/intake-plan-sync";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -130,8 +130,7 @@ export async function readPreparationSourceRows(context: ReadContext, projectId:
     return toPreparationPlanSource({ ...file, drawingView: piece?.drawing_view });
   });
   // Contextual pieces remain readable in the dossier, outside quantity evidence.
-  const documents = rows.filter(doc => doc.document_kind !== "plans" &&
-    !(doc.document_kind === "annexes" && documentUseSchema.safeParse(doc.document_use).success))
+  const documents = rows.filter(doc => doc.document_kind !== "plans" && !annexUse(doc.document_kind, doc.document_use))
     .filter((document) => document.document_kind === "dpgf" || document.document_kind === "cctp" || (Boolean(document.storage_path) && document.document_kind !== "plan"));
   return {
     validatedPlanIds,

@@ -35,7 +35,10 @@ const qualifier = z.string().trim().min(1).max(120).optional();
 
 export const MANUAL_POSTE_LABEL_MAX = 300;
 
-/** The reason a manual answer carries (its only one): how a screen tells a poste added on the plan from a reading. */
+/**
+ * The reason a manual answer carries (its only one): how a screen tells a poste added on the plan, or used there from the
+ * list, from a reading.
+ */
 export const MANUAL_POSTE_REASON = "MANUAL_POSTE";
 
 export const manualPosteRequestSchema = z.object({

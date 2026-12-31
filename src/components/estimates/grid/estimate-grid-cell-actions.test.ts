@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { EstimateItem } from "@/components/estimates/components/estimate-editor-row/shared";
 import type { GridSelection } from "@/hooks/useGridNavigation";
+import { parseClipboardMatrix } from "@/lib/text/clipboard-matrix";
 
 import {
   describeEstimateGridPlanLeftovers,
   groupEstimateGridWrites,
-  parseClipboardMatrix,
   planEstimateGridClear,
   planEstimateGridFillDown,
   planEstimateGridPaste,

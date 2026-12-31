@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { comparisonTotals, evaluateOffer, materialList, productOf, type Book, type Part } from "./net-prices";
+import {
+  articleBasis,
+  comparisonTotals,
+  estimatePrice,
+  evaluateOffer,
+  materialList,
+  productOf,
+  type Book,
+  type Part,
+} from "./net-prices";
 import { createBatch, manualNeed, sellerDocument, toDraftLine, workspaceSchema } from "./drafts";
+import type { Need, Source } from "./needs";
 import { offerSummary } from "./quote";
 
 const id = crypto.randomUUID(),
@@ -32,7 +42,7 @@ function request() {
     [
       {
         key: id,
-        basis: "V1",
+        basis: articleBasis(book.articles[0]),
         title: "Raccord",
         details: "DN20",
         unit: "u",
@@ -112,8 +122,24 @@ describe("Tarifs personnalisés", () => {
     expect(
       evaluateOffer(b, 0, 0, { ...book, sellers: [{ id: crypto.randomUUID(), name: "Atelier" }] }, today).tariff,
     ).toBeNull();
-    b.lines[0].basis = "ancienne révision";
-    expect(evaluateOffer(b, 0, 0, book, today).tariff).toBeNull();
+    for (const change of [{ reference: "INT-R25" }, { details: "DN25" }, { designation: "Coude" }]) {
+      const articles = [{ ...book.articles[0], ...change }];
+      expect(evaluateOffer(b, 0, 0, { ...book, articles }, today)).toMatchObject({
+        tariff: null,
+        reason: "Article modifié depuis la demande",
+      });
+    }
+  });
+  it("garde les autres devis admissibles après la validation du prix de l'article", () => {
+    const articles = [{ ...book.articles[0], price: 350, revision: "V2" }];
+    expect(evaluateOffer(request(), 0, 0, { ...book, articles }, today).tariff).toMatchObject({ net: 350, revision: "V2" });
+  });
+  it("relit une demande enregistrée avec la version de l'article, tant que l'article n'a pas changé", () => {
+    const b = request();
+    b.lines[0].basis = book.articles[0].revision;
+    expect(evaluateOffer(b, 0, 0, book, today).tariff).toMatchObject({ net: 350 });
+    const articles = [{ ...book.articles[0], details: "DN25", revision: "V2" }];
+    expect(evaluateOffer(b, 0, 0, { ...book, articles }, today).reason).toBe("Article modifié depuis la demande");
   });
   it("écarte lots incomplets, prix chantier, offres périmées et dates hors plafond", () => {
     const b = request(),
@@ -184,4 +210,31 @@ it("rapproche un besoin manuel sans créer de ligne de devis ni divulguer la ré
   expect(JSON.stringify(doc)).not.toContain("PRIVE-7");
   expect(JSON.stringify(doc)).not.toContain(id);
   expect(evaluateOffer(batch, 0, 0, book, today, [need]).tariff).toBeNull();
+});
+
+describe("Prix actuel d'un besoin du devis", () => {
+  const source = (cents: number | null, quantity: number | null) =>
+    ({ path: ["Lot"], title: "Vanne", unit: "u", quantity, cost: { cents } }) as unknown as Source;
+  const need = (kind: Need["kind"], estimate: number, lines: Source[]): Need => ({
+    ...manualNeed({ key: "besoin", title: "Nourrice", lot: "", unit: "kit", quantity: estimate }),
+    kind,
+    estimate,
+    lines,
+  });
+  it("additionne les composants d'un kit et pondère les lignes de prix différents", () => {
+    expect(estimatePrice(need("Kit", 10, [source(1000, 20)]))).toBe(2000);
+    expect(estimatePrice(need("Kit", 10, [source(1000, 20), source(350, 5)]))).toBe(2175);
+    expect(estimatePrice(need("Article", 5, [source(1000, 3), source(1200, 2)]))).toBe(1080);
+    expect(estimatePrice(need("Article", 0, [source(1000, null)]))).toBe(1000);
+    expect(estimatePrice(need("Article", 5, [source(1000, 3), source(null, 2)]))).toBeNull();
+    expect(estimatePrice(undefined)).toBeNull();
+  });
+  it("montre le prix d'un kit entier sans permettre de le retenir", () => {
+    const kit = need("Kit", 10, [source(1000, 20)]);
+    const batch = createBatch([toDraftLine(kit, "10")!], ["Atelier"], today, "EUR", [kit]);
+    Object.assign(batch.recipients[0], { date: today });
+    batch.recipients[0].articles[0].price = "20";
+    expect(evaluateOffer(batch, 0, 0, book, today, [kit])).toMatchObject({ net: 2000, issue: "À rapprocher" });
+    expect(evaluateOffer(batch, 0, 0, book, today, [{ ...kit, kind: "Article" }]).issue).toBe("");
+  });
 });

@@ -43,7 +43,7 @@ export function DevisManager({
       uploader={canManage && showUploader && (
         <div id={uploaderId} className="space-y-2">
           {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
-          <DevisUploader orderId={orderId} canManage compact />
+          <DevisUploader orderId={orderId} compact />
         </div>
       )}
     />

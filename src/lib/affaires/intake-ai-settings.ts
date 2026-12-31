@@ -40,3 +40,8 @@ export const INTAKE_PROFILE_KEY_NEEDS_LAUNCH = "Analyse IA non faite : la source
 export const INTAKE_PROFILE_KEY_ERROR = "AI_PROFILE_KEY";
 export const INTAKE_AI_LEGACY_BUDGET_STOP = "Analyse interrompue : la prochaine demande dépasserait le plafond de 2,00 $ US pour ce lot. Les résultats déjà enregistrés sont conservés.";
 export const INTAKE_AI_BUDGET_STOP = "Analyse interrompue car la prochaine demande dépasserait le plafond du lot. Les résultats déjà enregistrés sont conservés.";
+const budgetStops = [INTAKE_AI_BUDGET_STOP, INTAKE_AI_LEGACY_BUDGET_STOP, INTAKE_AI_COST_ABOVE_HOLD] as const;
+/** A stored error that says a budget stopped the analysis, in any of its wordings. */
+export function isIntakeBudgetStop(error: string | null | undefined): error is typeof budgetStops[number] {
+  return budgetStops.some(stop => stop === error);
+}

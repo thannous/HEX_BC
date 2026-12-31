@@ -16,7 +16,7 @@ import { loadTakeoffPreparation, saveTakeoffPreparation } from "@/lib/takeoff/pr
 import { confirmedPreparationFixture } from "@/lib/takeoff/preparation.test-utils";
 import type { Database } from "@/types/database";
 import { insertEngine1Versions } from "./engine1-version-fixtures";
-import { assertLoopbackSupabaseUrl } from "./local-supabase-ci";
+import { assertLoopbackSupabaseUrl } from "./local-supabase-status";
 
 let session: SupabaseClient<Database>;
 vi.mock("next/server", () => ({ after: vi.fn() }));

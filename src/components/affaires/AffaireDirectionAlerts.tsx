@@ -48,7 +48,7 @@ export function directionAlertPoint(alert: DirectionSyntheticAlert, decision: Di
       {decidable && !editingStatus ? <DirectionAlertDecisionActions alert={alert} decision={decision} tone="quiet" /> : null}
     </div>,
     content: decidable && editingStatus ? <DirectionAlertNoteForm alert={alert} decision={decision}
-      confirmLabel="Confirmer" confirmVariant="outline" /> : undefined,
+      confirmVariant="outline" /> : undefined,
   };
 }
 

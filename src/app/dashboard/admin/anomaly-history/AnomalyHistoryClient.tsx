@@ -21,6 +21,7 @@ import { KeyFigureGrid } from "@/components/ui/key-figure-grid";
 import { NativeSelect } from "@/components/ui/native-select";
 import { OneLine } from "@/components/ui/one-line";
 import { RegisterCard, RegisterTableScroll } from "@/components/ui/register-card";
+import { downloadBlob } from "@/lib/browser-download";
 import { COUNT_FORMAT } from "@/lib/format/fr";
 import { URL_SEARCH_MAX_LENGTH } from "@/lib/http/search-limits";
 import { userErrorMessage } from "@/lib/http/user-error-message";
@@ -293,15 +294,7 @@ export function AnomalyHistoryClient({ tenantId }: { tenantId: string }) {
       const response = await fetch(`/api/admin/anomaly-history?${params.toString()}`);
       if (!response.ok) throw new Error("L'export CSV a échoué.");
 
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = "historique-anomalies.csv";
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      downloadBlob(await response.blob(), "historique-anomalies.csv");
     } catch (error) {
       setExportError(userErrorMessage(error, "Impossible d'exporter le fichier CSV."));
     } finally {

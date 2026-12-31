@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 
 import {
   inspectSupabaseMigrations,
+  MANIFEST_PATH,
   MAX_FUTURE_MIGRATION_TIMESTAMP_SKEW_MS,
   parseUtcMigrationTimestamp,
 } from "@/test/supabase-migrations";
@@ -11,7 +12,6 @@ import {
 const SHA1_PATTERN = /^[0-9a-f]{40}$/i;
 const ZERO_SHA = "0".repeat(40);
 const MIGRATIONS_DIRECTORY = "supabase/migrations";
-const MANIFEST_PATH = "supabase/migrations.manifest.json";
 const SHARED_APPLICATIONS_PATH = "docs/testing/shared-supabase-applications.json";
 
 export type MigrationDiffMode = "local" | "pull_request" | "push";
@@ -43,10 +43,11 @@ function normalizeGitPath(filePath: string) {
   return filePath.replace(/\\/g, "/");
 }
 
-function runGit(rootDirectory: string, args: string[]): GitCommandResult {
+export function runGit(rootDirectory: string, args: string[]): GitCommandResult {
   const result = spawnSync("git", args, {
     cwd: rootDirectory,
     encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
     shell: false,
     windowsHide: true,
   });

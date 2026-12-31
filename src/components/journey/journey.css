@@ -8,11 +8,10 @@
 
 .journey-title-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
 
-/* A section of the page under its Lora title: Geist 22/600, never larger than that title. The heading is its own
-   container, so its actions go under the title when the column it sits in is narrow, whatever the viewport. */
+/* A section of the page, its name read out only: the page's title already shows it. The heading is its own container,
+   so its actions go under the rest when the column it sits in is narrow, whatever the viewport. */
 .journey-section-heading { container-type: inline-size; margin-bottom: var(--space-4); }
 .journey-section-heading-row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-2) var(--space-6); }
-.journey-section-title { font-size: var(--type-screen-title); line-height: var(--line-height-snug); font-weight: 600; letter-spacing: var(--tracking-heading); color: var(--foreground); overflow-wrap: anywhere; }
 .journey-section-context { margin-top: var(--space-1); font-size: var(--font-size-sm); line-height: var(--line-height-compact); color: var(--muted-foreground); overflow-wrap: anywhere; }
 .journey-section-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); flex-shrink: 0; }
 @container (max-width: 39.99rem) {
@@ -41,23 +40,12 @@
 .journey-facts > dl dt { color: var(--muted-foreground); }
 .journey-facts > dl dd { font-family: var(--font-mono-family); font-size: var(--font-size-2xs); font-weight: 500; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .journey-facts-actions { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
-.journey-facts > .journey-help { margin-top: var(--space-4); }
 
 .journey-text-action { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) 0; background: transparent; border: 0; color: var(--primary); font-size: var(--font-size-xs); font-weight: 500; cursor: pointer; }
 .journey-text-action:hover { text-decoration: underline; text-underline-offset: 3px; }
 .journey-text-action:disabled { color: var(--muted-foreground); cursor: default; text-decoration: none; }
 /* Controls of this language that carry no focus style of their own (house buttons and fields do). */
-.journey-text-action:focus-visible, .journey-view-switch > button:focus-visible, .journey-rail button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
-
-.journey-number { display: grid; place-items: center; flex-shrink: 0; width: var(--journey-number-size); height: var(--journey-number-size); border: 1px solid var(--border); border-radius: var(--radius-pill); font-size: var(--font-size-2xs); }
-.journey-number.journey-done { background: var(--success-subtle); color: var(--success); border-color: transparent; }
-.journey-number.journey-current { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
-
-/* What the kit's fold shows once opened: quiet text, its terms in ink. */
-.journey-help [data-slot="disclosure-content"] { font-size: var(--font-size-2xs); line-height: var(--line-height-relaxed); color: var(--muted-foreground); }
-.journey-help [data-slot="disclosure-content"] > * + * { margin-top: var(--space-2); }
-.journey-help dt { color: var(--foreground); font-weight: 600; }
-.journey-help dd + dt { margin-top: var(--space-2); }
+.journey-text-action:focus-visible, .journey-view-switch > button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
 
 /* A panel's folded filters. */
 .journey-filters[hidden] { display: none; }
@@ -65,25 +53,11 @@
 .journey-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); padding: 0 var(--space-6) var(--space-4); }
 .journey-filters > * { flex: 0 1 auto; min-width: 0; }
 
-/* A result count read as a quiet line of the page rather than as the foot of a filter bar. */
-.journey-result-row .table-filter-bar__status { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; gap: var(--space-1) var(--space-4); padding: 0; background: none; border: 0; border-radius: 0; text-align: left; }
-
 /* Views of one panel (Analyses, Exceptions, Historique). */
 .journey-view-switch { display: inline-flex; flex-wrap: wrap; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--border); border-radius: var(--radius-tag); background: var(--surface); }
 .journey-view-switch > button { min-height: 32px; padding: var(--space-2) var(--space-4); border: 0; border-radius: var(--radius-tag); background: transparent; color: var(--muted-foreground); font-size: var(--font-size-2xs); font-weight: 500; cursor: pointer; }
 .journey-view-switch > button:hover { color: var(--foreground); }
 .journey-view-switch > button[aria-selected=true] { background: var(--brand-sand); color: var(--foreground); font-weight: 500; }
-
-/* Numbered rail of a short sequence (wizard steps). */
-.journey-rail { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; }
-.journey-rail > li { display: flex; flex: 1; align-items: center; min-width: 0; font-size: var(--font-size-2xs); color: var(--muted-foreground); }
-.journey-rail > li:last-child { flex: 0 0 auto; }
-.journey-rail > li:not(:last-child)::after { content: ""; flex: 1; height: 1px; min-width: 16px; margin: 0 var(--space-4); background: var(--border); }
-.journey-rail button { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); min-height: 36px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; white-space: nowrap; }
-.journey-rail button:not(:disabled) { cursor: pointer; }
-.journey-rail button:not(:disabled):hover { color: var(--foreground); }
-.journey-rail .journey-number { width: 26px; height: 26px; font-size: var(--font-size-micro); }
-.journey-rail [aria-current=step] { color: var(--primary); font-weight: 600; }
 
 @media (max-width: 900px) { .journey-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); } }
 @media (max-width: 639.98px) {
@@ -91,9 +65,4 @@
   .journey-panel-body { padding: var(--space-4); }
     .journey-facts { padding: var(--space-4); }
   .journey-filters { padding: 0 var(--space-4) var(--space-4); }
-  .journey-rail > li:not(:last-child)::after { margin: 0 var(--space-2); }
-  /* Only the current step keeps a visible label; the others stay named for assistive tech. */
-  .journey-rail button > span:last-child { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .journey-rail [aria-current=step] > span:last-child { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
 }
-@media (prefers-reduced-motion: reduce) { .journey-help > summary > svg { transition: none; } }

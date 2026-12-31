@@ -35,9 +35,6 @@ import { SafeDiagnosticError } from "@/test/safe-diagnostic-error";
 import databaseIntegrationTests from "../../config/database-integration-tests.json";
 import { leasedAppPorts } from "../../scripts/tester-army/app-port";
 
-export { assertLoopbackSupabaseUrl, type LocalSupabaseStatus, parseLocalSupabaseStatus } from "@/test/local-supabase-status";
-export { SafeDiagnosticError } from "@/test/safe-diagnostic-error";
-
 type RoleKey = "admin" | "engineer" | "viewer";
 
 // Chromium's restricted HTTP ports above 1023; lower ports are never candidates.

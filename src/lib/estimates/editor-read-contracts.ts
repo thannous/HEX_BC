@@ -189,14 +189,12 @@ function checkEditorScope(data: z.output<typeof editorResponse>, context: z.Refi
 export const estimateEditorResponseSchema = editorResponse.superRefine(checkEditorScope);
 export type EstimateEditorResponse = z.infer<typeof estimateEditorResponseSchema>;
 export type EstimateEditorData = ReturnType<typeof toEstimateEditorData>;
-export type VersionZeroDraftSummary = z.infer<typeof estimateVersionZeroSummarySchema>;
 
 function toEstimateEditorData(data: EstimateEditorResponse) {
   return {
     version: data.version, items: data.items, categories: data.categories,
     supplyTypes: data.supply_types, laborRoles: data.labor_roles,
     marginTiers: data.margin_tiers, suggestionRules: data.suggestion_rules,
-    versionZeroSummary: data.version_zero_summary ?? null,
     ...(data.allowed_tax_rates_bp ? { allowedTaxRatesBp: data.allowed_tax_rates_bp } : {}),
   };
 }

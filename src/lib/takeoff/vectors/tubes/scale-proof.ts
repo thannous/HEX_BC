@@ -1,6 +1,6 @@
 import { MM_PER_POINT } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
-import type { PageModel } from "@/lib/takeoff/vectors/page-model";
+import type { PageModel, PageStrokes } from "@/lib/takeoff/vectors/page-model";
 import { sewerMaterial } from "@/lib/takeoff/vectors/tubes/outer-diameters";
 import type { Strokes } from "@/lib/takeoff/vectors/tubes/rails";
 import { pensOfStrays } from "@/lib/takeoff/vectors/tubes/stray-pens";
@@ -78,7 +78,7 @@ export function proveScale(labels: readonly SizedLabel[], printed: number | null
 }
 
 /** The same proof from the page itself, before anything tells what its strokes draw. */
-export function provePageScale(model: PageModel, labels: readonly LabelBlock[], printed: number | null): DiameterProof | null {
-  const { strokes, labels: sized } = readPipeDrawing(model, labels);
+export function provePageScale(model: PageModel, labels: readonly LabelBlock[], printed: number | null, allStrokes: PageStrokes): DiameterProof | null {
+  const { strokes, labels: sized } = readPipeDrawing(model, labels, allStrokes);
   return proveScale(sized, printed, strokes);
 }

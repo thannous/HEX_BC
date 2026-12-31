@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import * as React from "react";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { Badge } from "@/components/ui/badge";
 import { NumberedItems } from "@/components/ui/numbered-items";
@@ -75,7 +75,8 @@ describe("Steps", () => {
     }
     const user = userEvent.setup();
     render(<Preparation />);
-    expect(screen.getByRole("navigation", { name: "Étapes de préparation du métré" })).toBeInTheDocument();
+    const navigation = screen.getByRole("navigation", { name: "Étapes de préparation du métré" });
+    expect(within(navigation).getAllByRole("listitem")).toHaveLength(3);
     const measure = screen.getByRole("button", { name: "2. Ce que je veux mesurer" });
     expect(measure).toHaveAccessibleDescription("À compléter");
     expect(screen.getByRole("button", { name: "1. Mes documents" })).toHaveAttribute("aria-current", "step");
@@ -90,83 +91,6 @@ describe("Steps", () => {
     await user.tab();
     expect(screen.getByRole("button", { name: "3. Vérifier et lancer" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "3. Vérifier et lancer" })).not.toHaveFocus();
-  });
-
-  it("opens one step's content at a time in expand mode", async () => {
-    const onOpenChange = vi.fn();
-    function Pilotage() {
-      const [open, setOpen] = React.useState<string | null>("etude");
-      return (
-        <Steps
-          label="Pilotage de l'affaire"
-          mode="expand"
-          open={open}
-          onOpenChange={(next) => { onOpenChange(next); setOpen(next); }}
-          steps={[
-            { id: "cadrage", title: "Cadrage", state: "done", content: <p>Documents de l&apos;affaire</p> },
-            { id: "etude", title: "Étude", description: "Structure, métrés et prix", state: "current", content: <p>Poursuivre le chiffrage</p> },
-            { id: "remise", title: "Remise", state: "upcoming", disabled: true, content: <p>Préparer la remise</p> },
-          ]}
-        />
-      );
-    }
-    const user = userEvent.setup();
-    render(<Pilotage />);
-    const study = screen.getByRole("button", { name: "2. Étude" });
-    expect(study).toHaveAttribute("aria-expanded", "true");
-    expect(study).toHaveAccessibleDescription("Structure, métrés et prix");
-    expect(screen.getByText("Poursuivre le chiffrage")).toBeVisible();
-
-    await user.click(screen.getByRole("button", { name: "1. Cadrage" }));
-    expect(onOpenChange).toHaveBeenLastCalledWith("cadrage");
-    expect(screen.getByText("Documents de l'affaire")).toBeVisible();
-    expect(screen.queryByText("Poursuivre le chiffrage")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "3. Remise" })).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("makes only the list a navigation: the open step's content follows it, named by its step", async () => {
-    function Preparation() {
-      const [step, setStep] = React.useState("documents");
-      const steps: Step[] = [
-        { id: "documents", title: "Mes documents", content: <label>Plan fictif<input /></label> },
-        { id: "mesures", title: "Ce que je veux mesurer", content: <label>Unité<input /></label> },
-      ].map((item) => ({ ...item, state: item.id === step ? "current" as const : "upcoming" as const }));
-      return <Steps label="Étapes de préparation du métré" navigation keepContentMounted mode="select" onSelect={setStep} steps={steps} />;
-    }
-    const user = userEvent.setup();
-    render(<Preparation />);
-    const navigation = screen.getByRole("navigation", { name: "Étapes de préparation du métré" });
-    expect(within(navigation).getAllByRole("button")).toHaveLength(2);
-    const documents = screen.getByRole("region", { name: "1. Mes documents" });
-    expect(navigation).not.toContainElement(documents);
-    expect(within(navigation).queryByRole("textbox")).toBeNull();
-
-    // A closed step keeps what was typed in it.
-    await user.type(within(documents).getByRole("textbox", { name: "Plan fictif" }), "Indice B");
-    await user.click(within(navigation).getByRole("button", { name: "2. Ce que je veux mesurer" }));
-    expect(screen.queryByRole("region", { name: "1. Mes documents" })).toBeNull();
-    expect(screen.getByRole("region", { name: "2. Ce que je veux mesurer" })).toBeVisible();
-    await user.click(within(navigation).getByRole("button", { name: "1. Mes documents" }));
-    expect(screen.getByRole("textbox", { name: "Plan fictif" })).toHaveValue("Indice B");
-  });
-
-  it("points an expanded row at content that exists, and a closed one at nothing", async () => {
-    const user = userEvent.setup();
-    function Pilotage() {
-      const [open, setOpen] = React.useState<string | null>("etude");
-      return <Steps label="Pilotage de l'affaire" mode="expand" open={open} onOpenChange={setOpen} steps={[
-        { id: "cadrage", title: "Cadrage", state: "done", content: <p>Documents de l&apos;affaire</p> },
-        { id: "etude", title: "Étude", state: "current", content: <p>Poursuivre le chiffrage</p> },
-      ]} />;
-    }
-    render(<Pilotage />);
-    const study = screen.getByRole("button", { name: "2. Étude" });
-    expect(document.getElementById(study.getAttribute("aria-controls")!)).toHaveTextContent("Poursuivre le chiffrage");
-    expect(screen.getByRole("button", { name: "1. Cadrage" })).not.toHaveAttribute("aria-controls");
-    await user.click(screen.getByRole("button", { name: "1. Cadrage" }));
-    const framing = screen.getByRole("button", { name: "1. Cadrage" });
-    expect(document.getElementById(framing.getAttribute("aria-controls")!)).toHaveTextContent("Documents de l'affaire");
-    expect(study).not.toHaveAttribute("aria-controls");
   });
 
   it("keeps a row's custom name and still describes it", () => {

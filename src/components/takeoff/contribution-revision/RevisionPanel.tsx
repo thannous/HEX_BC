@@ -141,7 +141,7 @@ export function RevisionPanel({
       let release = false;
       async function underLease() {
         const lock = await ensureTakeoffApplyDraftLock(versionId);
-        release = lock.shouldRelease || (lock.acquireAttempted === true && !lock.lockedByOther);
+        release = lock.shouldRelease;
         if (!lock.acquired)
           throw new Error(lock.errorMessage ?? "Le brouillon doit vous être réservé pour confirmer.");
         return requestContributionRevision(job, command!);

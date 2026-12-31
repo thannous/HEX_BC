@@ -1,4 +1,4 @@
-/* The page template (page-layout.tsx): heading and tabs, then the content and its optional panel. */
+/* The page template (page-layout.tsx): heading and tabs, then the content. */
 
 .page {
   container: page / inline-size;
@@ -7,9 +7,6 @@
   gap: var(--page-gap);
   min-inline-size: 0;
 }
-
-.page[data-page-width="reading"] { max-inline-size: var(--page-width-reading); }
-.page[data-page-width="form"] { max-inline-size: var(--page-width-form); }
 
 .head {
   display: flex;
@@ -28,20 +25,6 @@
 }
 
 .content { min-inline-size: 0; }
-.aside { min-inline-size: 0; }
-
-/* Beside the content once both fit: the content keeps at least 40rem next to the panel. */
-@container page (width >= 64rem) {
-  .body[data-has-aside="true"] {
-    grid-template-columns: minmax(0, 1fr) var(--shell-aside-width);
-    align-items: start;
-  }
-
-  .aside {
-    position: sticky;
-    inset-block-start: calc(var(--shell-top-offset) + var(--space-4));
-  }
-}
 
 /* ---------- tabs ---------- */
 

@@ -82,30 +82,8 @@ function areV3LineResultsEqual(
 ): boolean {
   if (!left) return false;
   if (left === right) return true;
-  return (
-    left.id === right.id &&
-    left.pu_ht_cents === right.pu_ht_cents &&
-    left.gross_ht_cents === right.gross_ht_cents &&
-    left.gross_fo_ht_cents === right.gross_fo_ht_cents &&
-    left.gross_mo_ht_cents === right.gross_mo_ht_cents &&
-    left.cost_ht_cents === right.cost_ht_cents &&
-    left.reduction_cents === right.reduction_cents &&
-    left.line_total_ht_cents === right.line_total_ht_cents &&
-    left.snapshot_fo_ht_cents === right.snapshot_fo_ht_cents &&
-    left.snapshot_mo_ht_cents === right.snapshot_mo_ht_cents &&
-    left.snapshot_mo_atelier_ht_cents === right.snapshot_mo_atelier_ht_cents &&
-    left.snapshot_mo_chantier_ht_cents === right.snapshot_mo_chantier_ht_cents &&
-    left.line_tax_cents === right.line_tax_cents &&
-    left.line_total_ttc_cents === right.line_total_ttc_cents &&
-    left.h_mo === right.h_mo &&
-    left.h_mo_atelier === right.h_mo_atelier &&
-    left.h_mo_chantier === right.h_mo_chantier &&
-    left.pricing_status === right.pricing_status &&
-    left.tax_rate_bp === right.tax_rate_bp &&
-    left.labor_split === right.labor_split &&
-    left.computed_pu_ht_cents === right.computed_pu_ht_cents &&
-    left.pu_imposed === right.pu_imposed
-  );
+  // Every field, each a plain value: one added to the line is then compared without a change here.
+  return (Object.keys(right) as (keyof EstimateV3ShownLine)[]).every((key) => left[key] === right[key]);
 }
 
 type EstimateV3GridStore = {

@@ -6,7 +6,7 @@ import { sha256Hex } from "@/lib/takeoff/sha256";
 import type { DownloadedTakeoffFile } from "@/lib/takeoff/source-loader";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { cardResultSchema } from "./card-answer";
-import { sheetCardOpen } from "./offered-server";
+import { sheetLookOpen } from "./offered-server";
 
 /** What the cards propose: plan file id → page (1-based) → reading group id → network. */
 export type PlanCards = ReadonlyMap<string, ReadonlyMap<number, ReadonlyMap<string, NetworkCode>>>;
@@ -24,7 +24,7 @@ export async function keptCardsOfJob(supabase: ServerSupabaseClient, job: { id: 
   const { project_id: projectId } = job;
   if (plans.size === 0 || !projectId) return {};
   try {
-    if (!await sheetCardOpen(job.tenant_id)) return {};
+    if (!await sheetLookOpen(job.tenant_id, "card")) return {};
     const looks = await readAllRowsInChunks([...plans.keys()], (ids) => supabase.from("takeoff_sheet_looks").select(LOOKS_COLUMNS, { count: "exact" })
       .eq("tenant_id", job.tenant_id).eq("project_id", projectId).eq("kind", "card").eq("state", "done").in("plan_file_id", ids));
     if (looks.error) throw looks.error;

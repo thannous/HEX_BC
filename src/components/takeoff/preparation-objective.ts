@@ -1,7 +1,13 @@
-import { changeTakeoffObjective, getTakeoffObjectives, type TakeoffObjective,
+import { changeTakeoffObjective, getTakeoffObjectives, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffObjective,
   type TakeoffPreparation, type TakeoffSpecificObjective } from "@/lib/takeoff/preparation";
 
 const MEASUREMENT_UNITS: Partial<Record<TakeoffSpecificObjective, string>> = { count: "u", measure_length: "m", measure_area: "m²" };
+
+/** One measurement checked or not among the `selected` ones: a single one keeps its own stored shape, none is null. */
+export function toggledObjective(selected: readonly string[], value: TakeoffSpecificObjective, checked: boolean): TakeoffObjective {
+  const next = TAKEOFF_SPECIFIC_OBJECTIVES.filter(entry => entry === value ? checked : selected.includes(entry));
+  return next.length > 1 ? next : next[0] ?? null;
+}
 
 export function preparationObjective(draft: TakeoffPreparation, objective: TakeoffObjective) {
   const next = changeTakeoffObjective(draft, objective);

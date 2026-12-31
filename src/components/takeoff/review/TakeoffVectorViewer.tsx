@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from "react";
 import Link from "next/link";
 import { LoaderCircle, Maximize2, Minus, Plus } from "lucide-react";
 
@@ -129,8 +129,9 @@ type Workshop = {
   notes?: readonly WorkspaceNotesEntry[];
   /** Held by the host, whose own frame shows the same note while this one loads. */
   notesUnfolded?: WorkspaceNotesUnfolded;
-  vectorViews?: TakeoffVectorViews;
-  setVectorViews?: Dispatch<SetStateAction<TakeoffVectorViews>>;
+  /** The views left on this sheet the last time it was mounted, and where the viewer leaves its own for the next one. */
+  readVectorViews?: () => TakeoffVectorViews | undefined;
+  keepVectorViews?: (views: TakeoffVectorViews) => void;
   blocksNavigation?: RefObject<(() => boolean) | null>;
   names?: WorkshopPanelNames;
   startPanels?: readonly WorkshopPanel[];
@@ -211,9 +212,9 @@ export function TakeoffVectorViewer({ jobId, planSetId, projectId, focusItemIds,
   const [crossingsOnPage, setCrossingsOnPage] = useState<string | null>(null);
   const [hidden, setHidden] = useState<ReadonlySet<string>>(new Set());
   /** Each page's view, by page id, kept across page changes; a page that is not in it is shown fitted. */
-  const [localViews, setLocalViews] = useState<TakeoffVectorViews>(() => new Map());
-  const views = workshop?.vectorViews ?? localViews;
-  const setViews = workshop?.setVectorViews ?? setLocalViews;
+  const [views, setViews] = useState<TakeoffVectorViews>(() => workshop?.readVectorViews?.() ?? new Map());
+  const keepViews = workshop?.keepVectorViews;
+  useLayoutEffect(() => { keepViews?.(views); }, [keepViews, views]);
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const detailCanvas = useRef<HTMLCanvasElement>(null);

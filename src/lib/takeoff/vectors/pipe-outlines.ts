@@ -72,32 +72,43 @@ function parallelPairs(edges: readonly Edge[], angle: number): number[][] {
 
 const middleOf = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
 
-/** The filled triangles of a page, each in the ink of its path: their corners in order, and the segment of each side. */
+/** The filled triangles of a page, each in the ink of its path, and their corners in order. `segment`: that of the first side. */
 function filledTriangles({ extraction, pathSegment }: PageModel) {
   const { points } = extraction;
   return extraction.paths.flatMap((path, id) => {
     if (pathSegment[id] < 0 || !path.filled || !path.closed || path.count !== 4) return [];
     const ends = [0, 1, 2, 3].map((k) => `${points[2 * (path.start + k)]},${points[2 * (path.start + k) + 1]}`);
     if (ends[3] !== ends[0] || new Set(ends).size !== 3) return [];
-    return [{ ink: path.group, start: path.start, segment: pathSegment[id], ends }];
+    return [{ triangle: { ink: path.group, start: path.start, segment: pathSegment[id] }, ends }];
   });
 }
-export type FilledTriangle = ReturnType<typeof filledTriangles>[number];
+type FilledTriangle = ReturnType<typeof filledTriangles>[number]["triangle"];
 
-/** Each edge of the filled triangles, with the triangles that share it: by their corners, one printed twice counted once. */
-export function triangleEdges(model: PageModel) {
-  type Shared = { triangles: Map<string, { triangle: FilledTriangle; side: number }>; segments: number[] };
-  const edges = new Map<string, Shared>();
-  for (const triangle of filledTriangles(model)) {
-    const { ends } = triangle, corners = ends.slice(1).sort().join("|");
+/** An edge that several filled triangles of one pen share: these triangles, and every segment that draws it. */
+type SharedEdge = { triangles: ReadonlyArray<{ triangle: FilledTriangle; side: number }>; segments: readonly number[] };
+
+/** The edges that filled triangles share, a triangle printed twice, known by its corners, counted once. */
+export function sharedEdges(model: PageModel): readonly SharedEdge[] {
+  let edges = sharedEdgesOf.get(model);
+  if (!edges) sharedEdgesOf.set(model, edges = findSharedEdges(model));
+  return edges;
+}
+/** Each step of the measure asks for them. The other edges, four times as many, are not kept. */
+const sharedEdgesOf = new WeakMap<PageModel, readonly SharedEdge[]>();
+
+function findSharedEdges(model: PageModel): SharedEdge[] {
+  type Edge = { triangles: Map<string, SharedEdge["triangles"][number]>; segments: number[] };
+  const edges = new Map<string, Edge>();
+  for (const { triangle, ends } of filledTriangles(model)) {
+    const corners = ends.slice(1).sort().join("|");
     for (let side = 0; side < 3; side += 1) {
-      const key = `${triangle.ink}|${[ends[side], ends[side + 1]].sort().join("|")}`, edge: Shared = edges.get(key) ?? { triangles: new Map(), segments: [] };
+      const key = `${triangle.ink}|${[ends[side], ends[side + 1]].sort().join("|")}`, edge: Edge = edges.get(key) ?? { triangles: new Map(), segments: [] };
       if (!edge.triangles.has(corners)) edge.triangles.set(corners, { triangle, side });
       edge.segments.push(triangle.segment + side);
       edges.set(key, edge);
     }
   }
-  return edges;
+  return [...edges.values()].flatMap(({ triangles, segments }) => (triangles.size > 1 ? [{ triangles: [...triangles.values()], segments }] : []));
 }
 
 /**
@@ -106,7 +117,7 @@ export function triangleEdges(model: PageModel) {
  * shape: no side of a band, and no line. By segment of the page model.
  */
 export function triangleSeams(model: PageModel): Set<number> {
-  return new Set([...triangleEdges(model).values()].flatMap(({ triangles, segments }) => (triangles.size > 1 ? segments : [])));
+  return new Set(sharedEdges(model).flatMap(({ segments }) => segments));
 }
 
 /** A wide line printed as two filled triangles: its axis, its width, the segments of its two sides and all of its segments. */
@@ -149,9 +160,9 @@ function findWideLines(model: PageModel, widest: number): WideLine[] {
     if (width < MIN_BAND_PT || width > widest || Math.min(...ends) < width / 2) return null;
     return { axis: { x0: start.x, y0: start.y, x1: end.x, y1: end.y }, width, sides: [one.id, back.id], segments };
   };
-  for (const { triangles } of triangleEdges(model).values()) {
-    if (triangles.size !== 2) continue;
-    const pair = [...triangles.values()], { ink } = pair[0].triangle;
+  for (const { triangles: pair } of sharedEdges(model)) {
+    if (pair.length !== 2) continue;
+    const { ink } = pair[0].triangle;
     const [[a, b], [c, d]] = pair.map(({ triangle, side }) => [1, 2].map((step) => sideOf(triangle, side + step)).sort((one, other) => lengthOf(other) - lengthOf(one)));
     if (pair.some(({ triangle, side }, k) => lengthOf([a, c][k]) > lengthOf(sideOf(triangle, side)) + GRID_PT)) continue;
     const segments = pair.flatMap(({ triangle }) => [0, 1, 2].map((side) => triangle.segment + side));

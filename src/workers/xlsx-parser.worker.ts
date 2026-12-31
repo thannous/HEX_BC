@@ -2,6 +2,7 @@ import { Workbook } from "exceljs";
 import * as XLSX from "xlsx";
 
 import { resolveHeaderRowIndex } from "../lib/imports/header-row";
+import type { ParseWorkerRequest, ParseWorkerResponse } from "../lib/imports/parse-worker-messages";
 import { attachImportRowStructure } from "../lib/imports/payload";
 import { convertPercentFormattedCells } from "../lib/imports/percent-cells";
 import { resolveSheetMatrixOrigin } from "../lib/imports/sheet-matrix-origin";
@@ -14,28 +15,6 @@ import {
 } from "../lib/imports/tabular-normalization";
 
 type ParsedImportRow = NormalizedImportRow;
-
-type ParseWorkerRequest = {
-  requestId: string;
-  buffer: ArrayBuffer;
-  headerRowNumber?: number | null;
-};
-
-type ParseWorkerSuccessResponse = {
-  requestId: string;
-  ok: true;
-  rows: ParsedImportRow[];
-  /** The worksheet row where the table read starts (its row 1), as Excel numbers it. */
-  sheetFirstRow: number | null;
-};
-
-type ParseWorkerErrorResponse = {
-  requestId: string;
-  ok: false;
-  error: string;
-};
-
-type ParseWorkerResponse = ParseWorkerSuccessResponse | ParseWorkerErrorResponse;
 
 type ParsedWorkbookRowStyle = {
   sourceRowNumber: number;
@@ -203,7 +182,7 @@ export async function parseWorkbookWithOrigin(
   };
 }
 
-function postResponse(response: ParseWorkerResponse) {
+function postResponse(response: ParseWorkerResponse<ParsedImportRow>) {
   self.postMessage(response);
 }
 

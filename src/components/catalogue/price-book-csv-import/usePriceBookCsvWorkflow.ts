@@ -16,6 +16,7 @@ import {
   type PriceBookProfile,
   type PriceBookValidationResult,
 } from "@/lib/catalogue/csv-import";
+import { downloadBlob } from "@/lib/browser-download";
 import { OUTCOME_UNKNOWN_MESSAGE, userErrorMessage } from "@/lib/http/user-error-message";
 import { restoreNeutralizedText } from "@/lib/catalogue/mergeone-workbook-format";
 import { priceCorrectionsCsv } from "@/lib/catalogue/price-corrections-csv";
@@ -35,7 +36,6 @@ import {
   applyAutomaticResolutions,
   buildUniqueValues,
   createCanonicalPriceImport,
-  downloadBlob,
   isCsvFile,
   resolveCurrentStep,
 } from "@/components/catalogue/price-book-csv-import/utils";
@@ -475,9 +475,8 @@ export function usePriceBookCsvWorkflow({
     }
 
     downloadBlob(
-      priceCorrectionsCsv(validation.rejectedRows),
-      "prix_import_corrections.csv",
-      "text/csv;charset=utf-8"
+      new Blob([priceCorrectionsCsv(validation.rejectedRows)], { type: "text/csv;charset=utf-8" }),
+      "prix_import_corrections.csv"
     );
   }, [validation]);
 
@@ -489,9 +488,8 @@ export function usePriceBookCsvWorkflow({
     ];
 
     downloadBlob(
-      `${lines.join("\n")}\n`,
-      "modèle_prix_fournisseurs.csv",
-      "text/csv;charset=utf-8"
+      new Blob([`${lines.join("\n")}\n`], { type: "text/csv;charset=utf-8" }),
+      "modèle_prix_fournisseurs.csv"
     );
   }, []);
 

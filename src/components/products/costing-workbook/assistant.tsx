@@ -144,11 +144,10 @@ export function SuggestionStatus({ status, message }: Readonly<{ status: Costing
   return <p role={status === "failed" ? "alert" : "status"} className={`text-xs ${STATUS_TONE[status]}`}>{message}</p>;
 }
 
-/** The button that asks for proposals: by the rules alone, or arbitrated by the source chosen. */
-export function SuggestButton({ label, withAi, loading, disabled, describedBy, onClick }: Readonly<{
+/** The button that asks for proposals: by the rules alone, or arbitrated by the source chosen. It then says so: the
+ *  request is billed or counted by that source. */
+export function SuggestButton({ label, loading, disabled, describedBy, onClick }: Readonly<{
   label: string;
-  /** Said on the button when a source is chosen: the request is then billed or counted by it. */
-  withAi: boolean;
   loading: boolean;
   disabled?: boolean;
   /** The note that says why it waits, when it does. */
@@ -161,13 +160,13 @@ export function SuggestButton({ label, withAi, loading, disabled, describedBy, o
       variant="outline"
       size="sm"
       loading={loading}
-      disabled={disabled || (withAi && sources === "loading")}
+      disabled={disabled || sources === "loading"}
       aria-describedby={describedBy}
       leftIcon={<SparklesIcon aria-hidden="true" />}
-      title={withAi && provider ? `Arbitré par ${AI_REQUEST_SOURCE_LABELS[provider]} : rien n'est appliqué sans votre accord` : undefined}
+      title={provider ? `Arbitré par ${AI_REQUEST_SOURCE_LABELS[provider]} : rien n'est appliqué sans votre accord` : undefined}
       onClick={onClick}
     >
-      {withAi && provider ? `${label} avec l'IA` : label}
+      {provider ? `${label} avec l'IA` : label}
     </Button>
   );
 }

@@ -45,6 +45,24 @@ const DATABASE_REFUSALS: ReadonlyArray<[string, ManualPosteRefusal]> = [
   ["TAKEOFF_ITEM_LIST_INTENT_CONFLICT", "TAKEOFF_ITEM_LIST_INTENT_CONFLICT"],
 ];
 
+const refusedBy = (error: { message?: string }) => DATABASE_REFUSALS.find(([code]) => error.message?.includes(code))?.[1] ?? null;
+
+/** The affaire, for a member who writes its postes on a plan: the same rights for every command of this file. */
+async function posteWriter(projectId: string) {
+  const access = await requireAffaireAccess(projectId, "read");
+  const { context, project } = access;
+  await assertTakeoffEnabled(context.tenantId, { supabase: context.supabase });
+  // The marks' operator rule, for what the screen offers; the command reads the right again.
+  if (!mayOperate(access)) refusal("TAKEOFF_MANUAL_POSTE_FORBIDDEN");
+  const scope = { tenantId: context.tenantId, projectId: project.id };
+  const service = createServiceRoleClient();
+  await requireListWriter(service, scope, context.userId);
+  return { context, scope, service };
+}
+
+const posteResult = (row: { item_id: string; answer_id: string; revision: number; replayed: boolean }): ManualPosteResult =>
+  manualPosteResultSchema.parse({ item_id: row.item_id, answer_id: row.answer_id, list_revision: row.revision, replayed: row.replayed });
+
 /** The gesture as the member made it: what they typed and chose, on which analysis. The list read is not part of it. */
 export function manualPosteGesture(input: ManualPosteRequest) {
   return itemListGestureDigest({ kind: "manual_poste", jobId: input.job_id.toLowerCase(), label: input.label.trim(),
@@ -60,14 +78,7 @@ export function manualPosteGesture(input: ManualPosteRequest) {
  * revision recorded meanwhile by another writer is read again once.
  */
 export async function createManualPosteOnPlan(projectId: string, input: ManualPosteRequest): Promise<ManualPosteResult> {
-  const access = await requireAffaireAccess(projectId, "read");
-  const { context, project } = access;
-  await assertTakeoffEnabled(context.tenantId, { supabase: context.supabase });
-  // The marks' operator rule, for what the screen offers; the command reads the right again.
-  if (!mayOperate(access)) refusal("TAKEOFF_MANUAL_POSTE_FORBIDDEN");
-  const scope = { tenantId: context.tenantId, projectId: project.id };
-  const service = createServiceRoleClient();
-  await requireListWriter(service, scope, context.userId);
+  const { context, scope, service } = await posteWriter(projectId);
   const gesture = manualPosteGesture(input);
   const intentKey = input.intent_key.toLowerCase();
   type Outcome = { result: ManualPosteResult } | { refused: ManualPosteRefusal | null; error: { message: string } };
@@ -77,11 +88,10 @@ export async function createManualPosteOnPlan(projectId: string, input: ManualPo
       p_expected_revision: expectedRevision, p_intent_key: intentKey, p_gesture_sha256: gesture, p_item_id: itemId,
       p_entries: entries,
     });
-    if (error) return { refused: DATABASE_REFUSALS.find(([code]) => error.message?.includes(code))?.[1] ?? null, error };
+    if (error) return { refused: refusedBy(error), error };
     const [row] = (data ?? []) as Array<{ item_id: string; answer_id: string; revision: number; replayed: boolean }>;
     if (!row) throw internalError(FAILURE);
-    return { result: manualPosteResultSchema.parse({ item_id: row.item_id, answer_id: row.answer_id, list_revision: row.revision,
-      replayed: row.replayed }) };
+    return { result: posteResult(row) };
   };
   const answered = (outcome: Outcome): ManualPosteResult => {
     if ("result" in outcome) return outcome.result;
@@ -143,25 +153,19 @@ export async function readManualPosteAllowed(projectId: string, jobId: string): 
   return data === true;
 }
 
-/** Reuse the item the member saw. Its answer belongs to this job and this item, even after a double tap. */
+/** Reuse the item the member saw: its answer on this job's plan, whichever current analysis read it, even after a double tap. */
 export async function reusePosteOnPlan(projectId: string, itemId: string, input: UsePosteOnPlan): Promise<ManualPosteResult> {
-  const access = await requireAffaireAccess(projectId, "read");
-  const { context, project } = access;
-  await assertTakeoffEnabled(context.tenantId, { supabase: context.supabase });
-  if (!mayOperate(access)) refusal("TAKEOFF_MANUAL_POSTE_FORBIDDEN");
-  const service = createServiceRoleClient();
-  await requireListWriter(service, { tenantId: context.tenantId, projectId: project.id }, context.userId);
+  const { context, scope, service } = await posteWriter(projectId);
   const { data, error } = await service.rpc("use_takeoff_poste_on_plan", {
-    p_tenant_id: context.tenantId, p_project_id: project.id, p_actor: context.userId,
+    p_tenant_id: scope.tenantId, p_project_id: scope.projectId, p_actor: context.userId,
     p_job_id: input.job_id, p_item_id: itemId, p_expected_revision: input.expected_revision,
   });
   if (error) {
-    const code = DATABASE_REFUSALS.find(([key]) => error.message.includes(key))?.[1];
+    const code = refusedBy(error);
     if (code) refusal(code);
     throw mapSupabaseError(error, FAILURE);
   }
   const row = data?.[0];
   if (!row || row.item_id !== itemId.toLowerCase()) throw internalError(FAILURE);
-  return manualPosteResultSchema.parse({ item_id: row.item_id, answer_id: row.answer_id, list_revision: row.revision,
-    replayed: row.replayed });
+  return posteResult(row);
 }

@@ -3,6 +3,12 @@ import type { PreparationItemList } from "./preparation-item-list-server";
 
 type Method = NonNullable<TakeoffPreparation["measurement_method"]>;
 
+/** The member's choice between the list and a free detection. The conventions are confirmed again after it. */
+export function chooseMeasurementMethod(draft: TakeoffPreparation, list: PreparationItemList, automatic: boolean): TakeoffPreparation {
+  return { ...draft, measurement_method: { kind: automatic ? "automatic" : "item_list", list_revision: list.revision },
+    conventions: { ...draft.conventions, confirmed: false } };
+}
+
 /** The proposal is derived, never saved on mount. Do not reinterpret a launch already waiting for its list. */
 export function preparationMethod(state: PreparationItemList | null | undefined, choice: Method | undefined, waiting = false) {
   const offered = state?.dpgf.state === "none" && !waiting;

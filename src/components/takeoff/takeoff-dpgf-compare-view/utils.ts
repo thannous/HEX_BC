@@ -1,3 +1,4 @@
+import { downloadBlob } from "@/lib/browser-download";
 import { formatPercent } from "@/lib/format/fr";
 import { neutralizeCsvFormulaCell } from "@/lib/csv-security";
 import type {
@@ -204,12 +205,7 @@ export function exportRowsAsCsv(
 ) {
   const content = buildRowsCsv(rows, statusLabels);
   const blob = new Blob([content], { type: "text/csv;charset=utf-8" });
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "takeoff-dpgf-review.csv";
-  anchor.click();
-  URL.revokeObjectURL(url);
+  downloadBlob(blob, "takeoff-dpgf-review.csv");
 }
 
 export function buildProofGroups(selectedRow: TakeoffDpgfComparisonRow | null) {

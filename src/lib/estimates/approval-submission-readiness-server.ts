@@ -82,19 +82,6 @@ export function buildSubmissionReadinessFromRulesEvaluation(input: {
   };
 }
 
-export async function loadSubmissionReadinessRegisterContext(input: {
-  supabase: SupabaseClient<Database> | Supabase;
-  projectId: string;
-  versionId: string;
-}) {
-  const registerSummary = await fetchAffaireRegisterGateSummary({
-    supabase: input.supabase,
-    projectId: input.projectId,
-    versionId: input.versionId,
-  });
-  return { registerSummary };
-}
-
 async function enrichSubmissionReadinessWithAffaireRegister(input: {
   supabase: SupabaseClient<Database> | Supabase;
   projectId: string;
@@ -106,7 +93,7 @@ async function enrichSubmissionReadinessWithAffaireRegister(input: {
 }) {
   return applySubmissionReadinessRegisterContext({
     ...input,
-    ...(await loadSubmissionReadinessRegisterContext(input)),
+    registerSummary: await fetchAffaireRegisterGateSummary(input),
   });
 }
 
@@ -211,7 +198,8 @@ export function applySubmissionReadinessRegisterContext(input: {
     blockers: EstimateApprovalSubmissionSignal[];
     alerts: EstimateApprovalSubmissionSignal[];
   };
-} & Awaited<ReturnType<typeof loadSubmissionReadinessRegisterContext>>) {
+  registerSummary: Awaited<ReturnType<typeof fetchAffaireRegisterGateSummary>>;
+}) {
   const { registerSummary } = input;
   const blockers = [...input.submissionReadiness.blockers];
   const alerts = [...input.submissionReadiness.alerts];

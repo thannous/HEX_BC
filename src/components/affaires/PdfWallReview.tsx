@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { affaireIntakeFileUrl } from "@/lib/affaires/intake";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { sha256Hex } from "@/lib/browser-digest";
 import { downloadBlob } from "@/lib/browser-download";
 import { checkHatchedWalls, WALL_TYPES, type WallType } from "@/lib/cad/wall-checks";
 import { formatDecimal } from "@/lib/format/fr";
@@ -88,9 +89,7 @@ export function PdfWallReview({ projectId, documents }: { projectId: string; doc
         await p.render({ canvas: surface, viewport: view }).promise;
         const image = surface.getContext("2d")!.getImageData(0, 0, surface.width, surface.height),
           bytes = new Uint8Array(await doc.getData());
-        const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) =>
-          v.toString(16).padStart(2, "0"),
-        ).join("");
+        const hash = await sha256Hex(bytes);
         setSheet({
           image,
           pointsWidth: info.width,

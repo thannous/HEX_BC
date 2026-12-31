@@ -2,7 +2,7 @@ import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirDuct } from "@/lib/takeoff/vectors/air-ducts";
 import { marksNetwork, type GroupClass } from "@/lib/takeoff/vectors/classify";
 import { isPen } from "@/lib/takeoff/vectors/colors";
-import { distanceToSegment, orientation, orientationGap, segmentLength, SegmentIndex, textFrame, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, orientation, orientationGap, PT_PER_MM, segmentLength, SegmentIndex, textFrame, type Point, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { holeSizes, isByBranch, isContradicted } from "@/lib/takeoff/vectors/hole-sizes";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { traceLeaderTips, type LeaderIndex } from "@/lib/takeoff/vectors/label-leaders";
@@ -42,7 +42,6 @@ const TIP_PT = 2;
 const ARROW = 1;
 /** The longest leader drawn in the ink of its pipe, in label heights. */
 const LEADER_MAX = 15;
-const PT_PER_MM = 72 / 25.4;
 /** A pipe drawn at its true width: how far its band may be from its nominal size, over the width of a mere line. */
 const DRAWN = [0.75, 1.35] as const, DRAWN_MIN_PT = 2;
 /** How far from each other the two edges of a pipe are, at most, over its nominal size: its outside diameter and the lines' width. */

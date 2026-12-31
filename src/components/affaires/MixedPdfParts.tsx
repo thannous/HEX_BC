@@ -13,6 +13,7 @@ import {
   type AffaireIntakeDocumentKind,
 } from "@/lib/affaires/intake";
 import { addFileToDossier } from "@/lib/affaires/intake-upload-client";
+import { sha256Hex } from "@/lib/browser-digest";
 import { downloadBlob } from "@/lib/browser-download";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { inspectPlanPage, openPlanPdf } from "@/lib/takeoff/plan-pdf-client";
@@ -73,9 +74,7 @@ export function MixedPdfParts({
         );
       }
       const bytes = new Uint8Array(await doc.getData()),
-        hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), (v) =>
-          v.toString(16).padStart(2, "0"),
-        ).join("");
+        hash = await sha256Hex(bytes);
       setData({ bytes, hash });
       setCategories(kinds);
       setParts([]);

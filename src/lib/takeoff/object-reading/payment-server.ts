@@ -1,6 +1,6 @@
 import "server-only";
 
-import { AI_EXCHANGE_RATE, euroCentsForUsd, NANO_USD_PER_CENT, usdCentsForEuros } from "@/lib/ai/request-ceilings";
+import { AI_EXCHANGE_RATE, euroCentsForNanoUsd, usdCentsForEuros } from "@/lib/ai/request-ceilings";
 import { getChatGptHostId } from "@/lib/ai/chatgpt-local-store";
 import { readAiRequestOptions, resolveAiRequest } from "@/lib/ai/request-settings-server";
 import { getTakeoffLevelCProcessingConfigForTenant } from "@/lib/takeoff/feature-flags";
@@ -22,9 +22,8 @@ async function companyMaxUsdCents({ service, scope }: Scope) {
   return (await getTakeoffLevelCProcessingConfigForTenant(scope.tenantId, { supabase: service })).maxCostCents;
 }
 
-const euroCents = (nanoUsd: number) => euroCentsForUsd(Math.ceil(nanoUsd / NANO_USD_PER_CENT));
 /** The price expected, as it is shown. */
-export const estimateEuroCents = ({ expectedNanoUsd }: ReadingEstimate) => euroCents(expectedNanoUsd);
+export const estimateEuroCents = ({ expectedNanoUsd }: ReadingEstimate) => euroCentsForNanoUsd(expectedNanoUsd);
 
 /** What the screen shows of the payment before it is confirmed. A ceiling in euros is rounded down once in dollars, when it is sealed. */
 export async function offerObjectReadingPayment(access: Scope, estimate: ReadingEstimate) {
@@ -35,7 +34,7 @@ export async function offerObjectReadingPayment(access: Scope, estimate: Reading
   // The largest amount in euros that the company's maximum still covers once in dollars.
   const maxCeilingEuroCents = Math.ceil(((maxUsdCents + 1) * 10_000) / AI_EXCHANGE_RATE.usdPerTenThousandEur) - 1;
   return { connectionId: key.connection.id, estimateEuroCents: estimateEuroCents(estimate),
-    ceilingEuroCents: Math.min(roundCeiling(euroCents(estimate.ceilingNanoUsd)), maxCeilingEuroCents), maxCeilingEuroCents };
+    ceilingEuroCents: Math.min(roundCeiling(euroCentsForNanoUsd(estimate.ceilingNanoUsd)), maxCeilingEuroCents), maxCeilingEuroCents };
 }
 
 /** The key and the ceiling as the person confirmed them, or a refusal when either is no longer what they saw. Writes nothing. */

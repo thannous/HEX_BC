@@ -33,6 +33,7 @@ import { sameEstimateVersionToken } from "@/lib/estimates/version-token";
 import { resolveEstimateV3LineContext } from "@/lib/estimates/version-totals";
 import { assertCanWriteEstimateWorkflows } from "@/lib/estimates/write-access";
 import { ApiError, badRequest, conflict, mapSupabaseError } from "@/lib/http/api-response";
+import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import type { Database } from "@/types/database";
 
 // Proposer les prix d'un brouillon (TI-808, docs/metier/reprise-des-prix.md#proposer-les-prix-dun-brouillon). La
@@ -74,25 +75,12 @@ function assertV3(access: Access) {
   throw conflict("« Proposer les prix » est disponible pour les devis au moteur de calcul 3.", undefined, "PRICE_PROPOSAL_ENGINE_UNSUPPORTED");
 }
 
-async function mapLimited<T, R>(values: readonly T[], limit: number, run: (value: T) => Promise<R>): Promise<R[]> {
-  const results = new Array<R>(values.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, values.length) }, async () => {
-    while (next < values.length) {
-      const index = next;
-      next += 1;
-      results[index] = await run(values[index]!);
-    }
-  }));
-  return results;
-}
-
 const queryOf = (title: string) => title.trim().replace(/\s+/g, " ").toLowerCase();
 
 async function searchCatalogue(versionId: string, lines: readonly ItemRow[]) {
   const queries = [...new Set(lines.map((line) => queryOf(line.title)).filter((query) => query.length >= 2))];
   let failures = 0;
-  const results = await mapLimited(queries, CATALOGUE_CONCURRENCY, async (query) => {
+  const results = await mapWithConcurrency(queries, CATALOGUE_CONCURRENCY, async (query) => {
     try {
       const result = await suggestEstimateCataloguePrices(versionId, query, { withReferencePrices: true });
       return [query, { suggestions: result.suggestions as CataloguePriceSuggestion[], staleDays: result.stale_price_days }] as const;
@@ -114,7 +102,7 @@ async function readConditions(context: Context, suggestions: Iterable<CatalogueP
   const all = [...ids];
   const slices = Array.from({ length: Math.ceil(all.length / OFFER_CONDITIONS_CHUNK) }, (_, index) =>
     all.slice(index * OFFER_CONDITIONS_CHUNK, (index + 1) * OFFER_CONDITIONS_CHUNK));
-  const chunks = await mapLimited(slices, CATALOGUE_CONCURRENCY, (slice) =>
+  const chunks = await mapWithConcurrency(slices, CATALOGUE_CONCURRENCY, (slice) =>
     readSupplierOfferConditions(context.supabase, context.tenantId, slice));
   const conditions = new Map<string, SupplierOfferConditions>();
   for (const chunk of chunks) for (const [id, value] of chunk) conditions.set(id, value);

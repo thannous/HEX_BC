@@ -151,14 +151,11 @@ export function IntakeDocumentPreview({
   const [cadEnlargeable, setCadEnlargeable] = useState(false);
   const detached = document.driveSource?.connectionAvailable === false;
   const format = dossierPreviewFormat(document);
+  const available = document.uploadStatus === "uploaded" && !document.isBeingDeleted;
   // A CAD original is read in the browser, where the other formats are shown as they come.
-  const cad =
-    isAffaireIntakeCadDocument(document.fileName) &&
-    document.uploadStatus === "uploaded" &&
-    !document.isBeingDeleted;
-  const workbook = !detached && !cad && document.uploadStatus === "uploaded" &&
-    !document.isBeingDeleted && previewKind(document.fileName) === "excel";
-  const presentation = !detached && document.uploadStatus === "uploaded" && !document.isBeingDeleted && powerPointFormat(document.fileName);
+  const cad = available && isAffaireIntakeCadDocument(document.fileName);
+  const workbook = !detached && !cad && available && previewKind(document.fileName) === "excel";
+  const presentation = !detached && available && powerPointFormat(document.fileName);
   const canExpand = !pdfBusy && (cad ? cadEnlargeable : workbook || Boolean(resource) || Boolean(presentation && document.extractedMetadata.presentation));
   const isPdf = resource?.format === "pdf";
   const endpoint = affaireIntakeFileUrl(projectId, document.documentId, "preview");
@@ -168,13 +165,7 @@ export function IntakeDocumentPreview({
     setExpanded(next);
   }
   useEffect(() => {
-    if (
-      detached || workbook ||
-      !format ||
-      document.uploadStatus !== "uploaded" ||
-      document.isBeingDeleted
-    )
-      return;
+    if (detached || workbook || !format || !available) return;
     const abort = new AbortController();
     let objectUrl: string | undefined;
     setResource(null);
@@ -212,8 +203,7 @@ export function IntakeDocumentPreview({
     workbook,
     detached,
     format,
-    document.uploadStatus,
-    document.isBeingDeleted,
+    available,
     attempt,
   ]);
 
@@ -244,11 +234,7 @@ export function IntakeDocumentPreview({
           </button>
         </div>
       );
-    if (
-      !format ||
-      document.uploadStatus !== "uploaded" ||
-      document.isBeingDeleted
-    )
+    if (!format || !available)
       return (
         <div className="document-preview-empty">
           <FileText size={30} />
@@ -311,7 +297,7 @@ export function IntakeDocumentPreview({
           </Button>}
         </div>
       </div>
-      {canManage && !detached && document.driveSource && document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
+      {canManage && !detached && document.driveSource && available && (
         <DriveVersionNotice
           key={JSON.stringify([projectId, document.documentId, document.driveSource.revision, document.driveSource.connectionAvailable])}
           projectId={projectId}
@@ -338,8 +324,7 @@ export function IntakeDocumentPreview({
         )}
       </div>
       {(format === "image" || format === "pdf") &&
-        document.uploadStatus === "uploaded" &&
-        !document.isBeingDeleted && (
+        available && (
           <IntakeDocumentTranscription
             linkedToDrive={Boolean(document.driveSource)}
             projectId={projectId}
@@ -359,7 +344,7 @@ export function IntakeDocumentPreview({
               Agrandir
             </button>
           )}
-          {!detached && document.uploadStatus === "uploaded" && !document.isBeingDeleted && (
+          {!detached && available && (
             <a className="document-desk-button" href={`${endpoint}?download=1`}>
               <Download size={14} />
               {format === "email" ? "Télécharger le courriel" : "Télécharger"}

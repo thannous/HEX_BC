@@ -1,6 +1,5 @@
 "use client";
 
-import { FilterControls } from "./FilterControls";
 import { FilterRow } from "./FilterRow";
 import { FilterSearch } from "./FilterSearch";
 import { ResultCount } from "./ResultCount";
@@ -12,11 +11,9 @@ export function TableFilterBar<T extends Record<string, unknown>>({
   data,
   onDataChange,
   search,
-  filters,
   sortOptions,
   showResultCount = true,
   resultCountLabel = "résultats",
-  defaultSort,
 }: TableFilterBarProps<T>) {
   const {
     filteredCount,
@@ -24,20 +21,14 @@ export function TableFilterBar<T extends Record<string, unknown>>({
     searchValue,
     setSearchValue,
     isSearchPending,
-    filterState,
-    setFilter,
-    clearFilter,
     clearAllFilters,
-    activeFilterCount,
     sortState,
     setSort,
     toggleSortDirection,
   } = useTableFilter({
     data,
     searchConfig: search,
-    filters,
     sortOptions,
-    defaultSort,
     onDataChange,
   });
 
@@ -54,13 +45,6 @@ export function TableFilterBar<T extends Record<string, unknown>>({
         />
       )}
 
-      <FilterControls
-        filters={filters ?? []}
-        filterState={filterState}
-        onChange={setFilter}
-        onClear={(filter) => clearFilter(filter.key)}
-      />
-
       {hasSort && (
         <SortControl
           options={sortOptions}
@@ -75,7 +59,7 @@ export function TableFilterBar<T extends Record<string, unknown>>({
           filteredCount={filteredCount}
           totalCount={totalCount}
           label={resultCountLabel}
-          activeFilterCount={activeFilterCount}
+          activeFilterCount={0}
           searchValue={searchValue}
           onClearAll={clearAllFilters}
         />

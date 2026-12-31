@@ -1500,11 +1500,12 @@ export async function deleteSupplierPrice(id: string) {
   return deleteRow(SUPPLIER_PRICES_TABLE, id, "Impossible de supprimer le prix fournisseur.", "Prix fournisseur introuvable.");
 }
 
-export async function updateSupplierOffer(input: UpdateSupplierOfferInput) {
+/** With `expectedUpdatedAt`, an offer edited since that version is refused instead of being overwritten. */
+export async function updateSupplierOffer(input: UpdateSupplierOfferInput, expectedUpdatedAt?: string) {
   const { supabase } = await getAuthenticatedContext();
   const { data, error } = await supabase.rpc("update_supplier_offer", {
     p_price_id: input.id,
-    p_patch: compactRecord(input.item),
+    p_patch: compactRecord({ ...input.item, expected_updated_at: expectedUpdatedAt }),
   });
   if (error) throw mapSupabaseError(error, "Impossible de mettre à jour l’offre fournisseur.");
   if (!data || typeof data !== "object" || Array.isArray(data)) {

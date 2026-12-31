@@ -6,7 +6,7 @@ import { hostCanReadIntakeScans, readLaunchConnection, IntakePayerAccessLost, re
 import { intakeCurrentBriefActive, readIntakeBriefState } from "@/lib/affaires/intake-current-brief-server";
 import type { ChatGptConnection, ChatGptOwner } from "@/lib/ai/chatgpt-local-store";
 import { readAllRows } from "@/lib/supabase/read-all";
-import { buildAffaireIntakeReanalysisUpdate } from "@/lib/affaires/intake-reanalysis";
+import { buildAffaireIntakeReanalysisUpdate, factsBeforeRules } from "@/lib/affaires/intake-reanalysis";
 import { createHash } from "node:crypto";
 import { badRequest, conflict, internalError, notFound } from "@/lib/http/api-response";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
@@ -664,9 +664,13 @@ export async function retryAffaireDocumentAnalysis(input: {
     const { linked, bytes } = await readSource();
     const mimeType = intakeReadingMimeType(document);
     const sourceSha256 = createHash("sha256").update(Buffer.from(bytes)).digest("hex");
+    const byRules = (firstAnalysis || Boolean(linked) || mimeType === "message/rfc822") && input.ai?.source === "rules_only";
+    // A deposited file never changes. The Drive revision stays that of the last reading that did not fail.
+    const sameFile = !linked || linked.file.version === document.drive_revision;
+    const facts = byRules ? factsBeforeRules(document.extracted_metadata, sourceSha256, sameFile) : document.extracted_metadata;
     const classification = await classifyAffaireIntakeDocument({
       fileName: document.file_name, mimeType, bytes, aiOwner: context, ai: input.ai,
-      existingMetadata: document.extracted_metadata,
+      existingMetadata: facts,
       beforeProviderCall: async () => {
         const { data: current, error: currentError } = await table().select("id").eq("id", document.id)
           .eq("tenant_id", context.tenantId).eq("project_id", project.id).eq("updated_at", reserved.updated_at)
@@ -678,10 +682,10 @@ export async function retryAffaireDocumentAnalysis(input: {
     });
     // A reanalysis updates a proposal. Confirmation and derived dossier/brief
     // updates stay in the existing explicit manual validation action.
-    const rulesApplied = (firstAnalysis || Boolean(linked) || mimeType === "message/rfc822") && input.ai?.source === "rules_only"
-      && classification.source === "heuristic" && !classification.analysisFailure;
+    const rulesApplied = byRules && classification.source === "heuristic" && !classification.analysisFailure;
     const { analysisSucceeded, values } = buildAffaireIntakeReanalysisUpdate({
-      document, classification, preserveManualClassification, preservePlan, rulesApplied, now: new Date().toISOString(),
+      document: rulesApplied ? { ...document, extracted_metadata: facts } : document,
+      classification, preserveManualClassification, preservePlan, rulesApplied, now: new Date().toISOString(),
     });
     const status = firstAnalysis ? deriveAffaireIntakeClassificationStatus({
       documentKind: classification.result.documentKind, confidence: classification.result.confidence,

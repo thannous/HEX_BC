@@ -15,18 +15,11 @@ type EstimateTimelineProps = {
   currentVersionId: string;
   versions: EstimateProjectVersionTimelineItem[];
   pagination: ListEstimateProjectVersionsResult["pagination"];
-  /**
-   * Lot 2, sous-lot 2.6 (revue Codex de la PR #44, F2) : la fiche v3 affiche chaque version dans
-   * sa devise et aucun écart entre deux devises. Absent (fiche v1) : tout en euros, comme avant.
-   */
-  inVersionCurrency?: boolean;
 };
 
-function timelineCurrency(
-  version: EstimateProjectVersionTimelineItem,
-  inVersionCurrency: boolean
-): SupportedEstimateCurrency {
-  return inVersionCurrency ? (normalizeEstimateCurrency(version.currency) ?? "EUR") : "EUR";
+/** Each version is shown in its own currency. */
+function timelineCurrency(version: EstimateProjectVersionTimelineItem): SupportedEstimateCurrency {
+  return normalizeEstimateCurrency(version.currency) ?? "EUR";
 }
 
 const TIMELINE_DATE_FORMATTER = new Intl.DateTimeFormat("fr-FR", {
@@ -58,13 +51,12 @@ export function EstimateTimeline({
   currentVersionId,
   versions,
   pagination,
-  inVersionCurrency = false,
 }: Readonly<EstimateTimelineProps>) {
   const versionNumberById = new Map(
     versions.map((version) => [version.id, version.version_number])
   );
   const shown = versions.map((version, index) => {
-    const currency = timelineCurrency(version, inVersionCurrency);
+    const currency = timelineCurrency(version);
     const previous = versions[index + 1];
     const variant = version.parent_version_id ? version.variant_label?.trim() : undefined;
     const parentNumber = version.parent_version_id ? versionNumberById.get(version.parent_version_id) : undefined;
@@ -72,7 +64,7 @@ export function EstimateTimeline({
       version,
       money: (cents: number) => formatCurrency(cents, currency),
       // No difference between two currencies: that of their cents means nothing.
-      delta: previous && timelineCurrency(previous, inVersionCurrency) === currency
+      delta: previous && timelineCurrency(previous) === currency
         ? version.total_ht_cents - previous.total_ht_cents : 0,
       name: variant ? `Variante ${variant} - V${version.version_number}` : `V${version.version_number}`,
       facts: [

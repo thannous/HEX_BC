@@ -1,8 +1,7 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import type { ServerSupabaseClient } from "@/lib/auth/tenant-context";
+import { companyLogoBytes } from "@/lib/purchase-orders/logo-server";
 import { readBank } from "@/lib/purchase-orders/templates";
 import { parseOfferCompany } from "./offer-contract-core";
 import { loadVerifiedOfferDocument } from "./offer-document";
@@ -22,9 +21,7 @@ const oneLine = (value: string) => value.replace(/\s+/gu, " ").trim();
 async function resolveLogo(value: string) {
   if (!value) return "";
   try {
-    const bytes = value === "hydro-v1"
-      ? await readFile(path.join(process.cwd(), "public", "order-hydro-v1.jpg"))
-      : Buffer.from(value.slice("data:image/jpeg;base64,".length), "base64");
+    const bytes = await companyLogoBytes(value);
     if (bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) return "";
     const { PDFDocument } = await import("pdf-lib");
     const image = await (await PDFDocument.create()).embedJpg(Uint8Array.from(bytes));

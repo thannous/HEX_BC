@@ -1,7 +1,7 @@
 import { isPen } from "@/lib/takeoff/vectors/colors";
-import { orientation, orientationGap, segmentLength, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { foldedAngle, orientation, orientationGap, segmentLength, type Segment, type SegmentGrid } from "@/lib/takeoff/vectors/geometry";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
-import { pageScaleIndex, readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
+import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { Run } from "@/lib/takeoff/vectors/run-bundling";
 
 // The pen a label is written with. A CAD drawing prints a pipe and its label in the colour of their layer, so the colour of a
@@ -25,7 +25,7 @@ export type Along = { distance: number; across: number; place: -1 | 0 | 1 };
  * it (0), or the stroke is before (-1) or after it (1) in the reading direction. Null when it is not parallel.
  */
 export function beside(block: LabelBlock, segment: Segment, reach: number, gap = 0): Along | null {
-  const angle = ((block.angle % Math.PI) + Math.PI) % Math.PI;
+  const angle = foldedAngle(block.angle);
   if (orientationGap(orientation(segment), angle) > PARALLEL) return null;
   const dx = segment.x1 - segment.x0, dy = segment.y1 - segment.y0, length = Math.hypot(dx, dy);
   if (length < 1e-6) return null;
@@ -39,7 +39,7 @@ export function beside(block: LabelBlock, segment: Segment, reach: number, gap =
 
 export type Beside = Along & { style: number; length: number };
 /** The visible strokes beside a label, `gap` label heights past its ends at most. */
-export function strokesBeside(model: PageModel, page = pageScaleIndex(model)) {
+export function strokesBeside(model: PageModel, page: SegmentGrid) {
   const at = readStrokes(model);
   return (block: LabelBlock, gap = 0): Beside[] =>
     page.near(block.centre, Math.max(REACH * block.height, gap && labelWidth(block) / 2 + gap * block.height)).flatMap((id) => {
@@ -65,7 +65,7 @@ export function pensOfRun(run: Run, colorOf: (style: number) => string | null): 
  * The colours the page writes its pipes' labels in: of the labels written with one, two in three at least lie along a stroke
  * of that colour rather than of another pen.
  */
-export function provenPens(model: PageModel, labels: readonly LabelBlock[], strokes = strokesBeside(model)): Set<string> {
+export function provenPens(model: PageModel, labels: readonly LabelBlock[], strokes: ReturnType<typeof strokesBeside>): Set<string> {
   const { groups } = model.extraction, counts = new Map<string, { own: number; other: number }>();
   for (const block of labels) {
     const ink = inkOf(block);

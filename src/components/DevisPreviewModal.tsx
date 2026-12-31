@@ -8,6 +8,7 @@ import { DownloadIcon, XIcon } from "lucide-react";
 
 import { LoadingState } from "@/components/layout/loading-state";
 import { Button } from "@/components/ui/button";
+import { downloadBlob } from "@/lib/browser-download";
 import { DESIGN_TOKENS } from "@/lib/design-tokens";
 import { formatFileSize } from "@/lib/file-validation";
 import {
@@ -103,14 +104,7 @@ export function DevisPreviewModal({ open, onClose, devis }: DevisPreviewModalPro
   function handleAttachmentDownload(attachment: EmailAttachment) {
     if (!attachment.content) return;
     const blob = preview?.attachment === attachment ? preview.blob : attachmentBlob(attachment.content, attachment.mimeType);
-    const objectUrl = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = objectUrl;
-    link.download = attachment.filename || "piece-jointe";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    downloadBlob(blob, attachment.filename || "piece-jointe");
   }
 
   return (

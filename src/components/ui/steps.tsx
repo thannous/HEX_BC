@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { ChevronDown } from "lucide-react"
 
 import { NavigationLink } from "@/components/navigation/NavigationFeedback"
 import { StateSign } from "@/components/ui/state-sign"
@@ -37,13 +36,12 @@ export type Step = {
   end?: React.ReactNode
   /** The hatched bar of a running step, under its row. */
   progress?: StepProgress
-  /** Under the row while the step is open: the expanded step in « expand » mode, the current step otherwise. With
-   *  `navigation`, after the list instead, as the navigation holds only the steps. */
+  /** Under the row of the current step. */
   content?: React.ReactNode
   /** Its content stays open under its row though the step is not the current one (what is left to do on a step the
-   *  work went past). Not in « expand » mode, where the reader opens one step at a time. */
+   *  work went past). */
   contentOpen?: boolean
-  /** A step of a « select » or « expand » list that cannot be reached yet. */
+  /** A step of a « select » list that cannot be reached yet. */
   disabled?: boolean
   /** Makes the row a link, whatever the mode. A « #… » anchor stays a plain link, so the page hears the hash. */
   href?: string
@@ -56,11 +54,8 @@ type StepsBase = {
   /** Names the list: « Étapes de l'affaire ». */
   label: string
   steps: Step[]
-  /** Wraps the list in a navigation landmark of that name, for steps that move between views. Only the list is the
-   *  navigation: the open step's content follows it, as a region named by its step. */
+  /** Wraps the list in a navigation landmark of that name, for steps that move between views. */
   navigation?: boolean
-  /** Closed steps keep their content mounted, hidden, so what was typed there survives a change of step. */
-  keepContentMounted?: boolean
   className?: string
 }
 
@@ -69,8 +64,6 @@ export type StepsProps = StepsBase & (
   | { mode?: "static" }
   /** Rows are buttons; the screen makes the chosen one « current ». */
   | { mode: "select"; onSelect: (id: string) => void }
-  /** Rows are disclosure buttons that open their step's content, one at a time. */
-  | { mode: "expand"; open: string | null; onOpenChange: (id: string | null) => void }
 )
 
 /** The circle. Its number stays readable behind a sign, and a hidden full stop makes a row's name « 1. Titre ». */
@@ -110,41 +103,18 @@ function StepProgressBar({ progress }: { progress: StepProgress }) {
 
 /**
  * Numbered steps of the synthèse register: « Du plan au prix », the stages of an affaire, the steps of a
- * preparation. An ordered list named by `label`. In « select » and « expand » modes each row is a button the
- * keyboard reaches with Tab and presses with Enter or Space; a step with `href` is a link.
+ * preparation. An ordered list named by `label`. In « select » mode each row is a button the keyboard reaches with
+ * Tab and presses with Enter or Space; a step with `href` is a link.
  */
 export function Steps(props: Readonly<StepsProps>) {
-  const { label, steps, navigation = false, keepContentMounted = false, className } = props
+  const { label, steps, navigation = false, className } = props
   const baseId = React.useId()
-  const isOpen = (step: Step) => props.mode === "expand" && !step.href ? props.open === step.id && !step.disabled
-    : isCurrentState(step.state) || step.contentOpen === true
-  // A step's content is in the page while it is open, or always when closed steps keep theirs.
-  const rendered = (step: Step) => Boolean(step.content) && (keepContentMounted || isOpen(step))
-  const content = (step: Step, index: number) => {
-    const id = `${baseId}-${index}`
-    const open = isOpen(step)
-    return (
-      <div
-        key={step.id}
-        id={`${id}-content`}
-        className={navigation ? styles.panel : styles.content}
-        hidden={!open}
-        // After a navigation, the content says which step it is.
-        role={navigation ? "region" : undefined}
-        aria-labelledby={navigation ? `${id}-number ${id}-title` : undefined}
-      >
-        {step.content}
-      </div>
-    )
-  }
   const list = (
     <ol aria-label={navigation ? undefined : label} className={cn(styles.list, className)} data-slot="steps">
       {steps.map((step, index) => {
         const id = `${baseId}-${index}`
         const number = index + 1
-        const expandable = props.mode === "expand" && !step.href
-        const open = isOpen(step)
-        const interactive = Boolean(step.href) || props.mode === "select" || props.mode === "expand"
+        const interactive = Boolean(step.href) || props.mode === "select"
         const current = isCurrentState(step.state) ? "step" as const : undefined
         const described = [step.description ? `${id}-description` : null, step.end ? `${id}-end` : null]
           .filter(Boolean).join(" ") || undefined
@@ -162,7 +132,6 @@ export function Steps(props: Readonly<StepsProps>) {
               {step.description ? <span id={`${id}-description`} className={styles.description}>{step.description}</span> : null}
             </span>
             {step.end ? <span id={`${id}-end`} className={styles.end}>{step.end}</span> : null}
-            {expandable && !step.disabled ? <ChevronDown aria-hidden="true" className={cn(styles.chevron, "size-4")} /> : null}
           </>
         )
         let header: React.ReactNode
@@ -174,21 +143,6 @@ export function Steps(props: Readonly<StepsProps>) {
           const { onSelect } = props
           header = (
             <button type="button" className={styles.header} disabled={step.disabled} onClick={() => onSelect(step.id)} {...naming}>
-              {body}
-            </button>
-          )
-        } else if (props.mode === "expand") {
-          const { onOpenChange } = props
-          header = (
-            <button
-              type="button"
-              className={styles.header}
-              disabled={step.disabled}
-              aria-expanded={open}
-              aria-controls={rendered(step) ? `${id}-content` : undefined}
-              onClick={() => onOpenChange(open ? null : step.id)}
-              {...naming}
-            >
               {body}
             </button>
           )
@@ -205,17 +159,11 @@ export function Steps(props: Readonly<StepsProps>) {
           >
             {header}
             {step.progress ? <StepProgressBar progress={step.progress} /> : null}
-            {!navigation && rendered(step) ? content(step, index) : null}
+            {step.content && (current || step.contentOpen) ? <div className={styles.content}>{step.content}</div> : null}
           </li>
         )
       })}
     </ol>
   )
-  if (!navigation) return list
-  return (
-    <>
-      <nav aria-label={label}>{list}</nav>
-      {steps.map((step, index) => rendered(step) ? content(step, index) : null)}
-    </>
-  )
+  return navigation ? <nav aria-label={label}>{list}</nav> : list
 }

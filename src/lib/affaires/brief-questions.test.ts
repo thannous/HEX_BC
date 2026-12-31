@@ -40,6 +40,14 @@ describe("brief refresh questions", () => {
     }
   });
 
+  it("does not ask an answered check again once it left the brief, unless a new source brings it", () => {
+    const review = buildDecisionReview([decision], [effect]);
+    const ask = (source: string) => reconcileBriefQuestions({ assumptions: [], vigilancePoints: [question(subject, null, source)] },
+      { ...prior, assumptions: [], sources: [] }, review).vigilancePoints;
+    expect(ask(doc)).toEqual([]);
+    expect(ask(second)).toEqual([{ text: subject, sourceDocumentIds: [second] }]);
+  });
+
   it.each([
     [subject, "Exclure la plomberie."], [subject, "Chiffrer la ventilation."],
     ["Confirmer la gaine R+2.", "Confirmer la gaine R-2."],

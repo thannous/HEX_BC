@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { answerAs } from "@/lib/ai/json-answer";
 import type { NormalBox } from "./grid";
 import type { TileReply } from "./reader";
 
@@ -32,15 +33,9 @@ const unread = (reason: UnreadReason): TileOutcome => ({ state: "unread", reason
 export function readTileAnswer(reply: Pick<TileReply, "text" | "complete">, expected: { code: string; kinds: readonly string[]; width: number; height: number }): TileOutcome {
   if (reply.text === null) return unread("lost");
   if (!reply.complete) return unread("truncated");
-  let value: unknown;
-  try {
-    value = JSON.parse(reply.text);
-  } catch {
-    return unread("invalid");
-  }
-  const parsed = tileAnswerSchema(expected.kinds).safeParse(value);
-  if (!parsed.success) return unread("invalid");
-  const { code, objets, nombres } = parsed.data;
+  const answer = answerAs(tileAnswerSchema(expected.kinds), reply.text);
+  if (!answer) return unread("invalid");
+  const { code, objets, nombres } = answer;
   if (code.trim().toUpperCase() !== expected.code) return unread("code");
   if (objets.some(({ x, y }) => x < 0 || y < 0 || x > expected.width || y > expected.height)) return unread("invalid");
   const placed = new Map<string, number>();

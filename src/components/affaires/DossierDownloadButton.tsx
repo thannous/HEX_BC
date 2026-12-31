@@ -7,11 +7,10 @@ import { Button } from "@/components/ui/button";
 import type { DossierDocument } from "@/lib/affaires/document-triage";
 import { downloadDossierSelection } from "@/lib/affaires/download-dossier-selection";
 
-export function DossierDownloadButton({ projectId, pieces, disabled, compact = false, shortLabel = false }: {
+export function DossierDownloadButton({ projectId, pieces, disabled, shortLabel = false }: {
   projectId: string;
   pieces: DossierDocument[];
   disabled: boolean;
-  compact?: boolean;
   shortLabel?: boolean;
 }) {
   const request = useRef<AbortController | null>(null);
@@ -53,7 +52,7 @@ export function DossierDownloadButton({ projectId, pieces, disabled, compact = f
   }
 
   return <>
-    <Button type="button" variant="outline" size={compact ? "sm" : "md"}
+    <Button type="button" variant="outline" size="sm"
       aria-label={progress || "Télécharger la sélection"}
       className={shortLabel ? "dossier-download" : undefined}
       disabled={disabled || Boolean(progress)} aria-busy={Boolean(progress)}

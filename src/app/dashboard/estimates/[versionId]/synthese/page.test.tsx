@@ -19,8 +19,9 @@ vi.mock("@/lib/assistant/model", () => ({ isAssistantEnabled: () => false }));
 vi.mock("@/components/estimates/EstimateTimeline", () => ({ EstimateTimeline: () => null }));
 vi.mock("@/components/estimates/synthese/Synthesis", () => ({ Synthesis: () => null }));
 
-const page = () => SynthesisPage({ params: Promise.resolve({ versionId: "v" }) });
-const version = { id: "v", project_id: "p", status: "draft", content_revision: 3, updated_at: "stamp",
+const ID = "7c1e0000-0000-4000-8000-000000000020";
+const page = (versionId = ID) => SynthesisPage({ params: Promise.resolve({ versionId }) });
+const version = { id: ID, project_id: "p", status: "draft", content_revision: 3, updated_at: "stamp",
   calc_engine_version: 3, version_number: 1, total_ht_cents: 1200, currency: "EUR", exclusions: null };
 
 beforeEach(() => {
@@ -30,6 +31,11 @@ beforeEach(() => {
   read.details.mockResolvedValue({ version, items: [] });
   read.history.mockResolvedValue({ items: [], pagination: {} });
   read.gate.mockResolvedValue({ gating: { draft: true, versionUpdatedAt: "stamp", blockingFlags: [], warningFlags: [] } });
+});
+
+it("ne lit rien pour une adresse mal formée", async () => {
+  await expect(page("3f2a")).rejects.toThrow("404");
+  expect(read.access).not.toHaveBeenCalled();
 });
 
 it("réserve les budgets aux personnes autorisées à ouvrir le brouillon", async () => {
@@ -44,13 +50,13 @@ it("réserve les budgets aux personnes autorisées à ouvrir le brouillon", asyn
 
 it("renvoie les versions déjà émises à leur fiche", async () => {
   read.access.mockResolvedValueOnce({ version: { ...version, status: "sent" } });
-  await expect(page()).rejects.toThrow("/dashboard/estimates/v");
+  await expect(page()).rejects.toThrow(`/dashboard/estimates/${ID}`);
   expect(read.gate).not.toHaveBeenCalled();
 });
 
 it("lit les contrôles sans émettre et vérifie la révision", async () => {
   const view = await page();
-  expect(read.gate).toHaveBeenCalledWith("v", { rereadRevision: true });
+  expect(read.gate).toHaveBeenCalledWith(ID, { rereadRevision: true });
   expect(read.unchanged).toHaveBeenCalledWith(expect.objectContaining({ version }));
   expect(view.props.checks).toEqual({ blocking: [], warnings: [] });
 });
@@ -69,5 +75,5 @@ it("compare les taux à la politique de la version, sans corriger le brouillon",
     allowed_tax_rates_bp: [2000],
   });
   expect((await page()).props.taxIssues).toEqual([{ id: "2", title: "Ligne", rateBp: 1960 }]);
-  expect(read.details).toHaveBeenCalledWith("v", expect.objectContaining({ includeEditorTaxRates: true }));
+  expect(read.details).toHaveBeenCalledWith(ID, expect.objectContaining({ includeEditorTaxRates: true }));
 });

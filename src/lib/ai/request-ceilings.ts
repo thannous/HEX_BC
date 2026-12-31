@@ -39,6 +39,9 @@ export function euroCentsForUsd(usdCents: number) {
   return Math.ceil(usdCents * 10_000 / AI_EXCHANGE_RATE.usdPerTenThousandEur);
 }
 
+/** An amount billed or announced in dollars, in euros and never below it. */
+export const euroCentsForNanoUsd = (nanoUsd: number) => euroCentsForUsd(Math.ceil(nanoUsd / NANO_USD_PER_CENT));
+
 export function aiCeiling(kind: AiCeilingKind, source?: CeilingSource | null): number {
   return usdCentsForEuros(source?.ceilings?.[kind] ?? DEFAULT_AI_CEILINGS[kind]) * NANO_USD_PER_CENT;
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { ChevronRight, FileText, Hash, Maximize, Minimize, Ruler, Search, SquareDashed } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type ReactNode, type RefObject } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -217,7 +217,7 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
   proofName: (answerId: string, page: number, index: number) => string;
   open: (target: AtelierProof) => void;
   picked?: RefObject<AtelierPostsPick | null>;
-  register?: {
+  register: {
     includeManual?: boolean;
     index: RegisterIndex;
     showQuantities: boolean;
@@ -228,12 +228,9 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
     onDetail: (itemId: string) => void;
   };
 }) {
-  const [local, setLocal] = useState(INITIAL_REGISTER_FILTER);
-  const filters = register?.filters ?? local;
-  const change = register?.change ?? setLocal;
-  const groups = registerGroups(rows, register?.index ?? new Map(), filters, planKey);
+  const { filters, change, showQuantities: quantities } = register;
+  const groups = registerGroups(rows, register.index, filters, planKey);
   const visible = groups.reduce((count, group) => count + group.rows.length, 0);
-  const quantities = register?.showQuantities ?? true;
   const shown = useRef<HTMLSpanElement>(null);
   const shownPick = atelierPostPick(selected);
   useEffect(() => {
@@ -269,7 +266,7 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
           <option value="unlocated">Sans vue</option>
         </NativeSelect>
       </div>
-      {register?.status && <p role="status">{register.status}</p>}
+      {register.status && <p role="status">{register.status}</p>}
     </div>
     <table aria-label="Postes affichés dans l'atelier" className={`register-table ${styles.posts}`} data-register="atelier">
     <caption className="typo-meta">
@@ -294,14 +291,14 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
           const current = row.itemId === selected.itemId;
           const Unit = /^(m|ml)$/i.test(row.expectedUnit ?? "") ? Ruler : /^m[²2]$/i.test(row.expectedUnit ?? "") ? SquareDashed
             : /^u$/i.test(row.expectedUnit ?? "") ? Hash : FileText;
-          const targets = atelierProofs(row, planKey, register?.includeManual, selected.page);
+          const targets = atelierProofs(row, planKey, register.includeManual, selected.page);
           const names = targets.length > 1 ? targets.map((target, index) => proofName(target.answerId, target.page, index)) : [];
           const labels = compactChoices(names, 19);
           return <tr key={row.itemId} aria-current={current ? "true" : undefined} data-selected={current || undefined}>
             <th scope="row">
               <Unit className={registerStyle.unit} size={15} aria-hidden />
               {row.reference?.dpgfReference && <small className={registerStyle.ref}>{row.reference.dpgfReference}</small>}
-              {!targets.length && register
+              {!targets.length
                 ? <Button variant="link" className={styles.postLink} onClick={() => register.onDetail(row.itemId)}>{row.label} - Sans vue</Button>
                 : targets.length !== 1 && row.label}
               {targets.map((target, index) => {
@@ -322,7 +319,7 @@ export function AtelierPostsTable({ rows, selected, sections, gapReview, planKey
   </table>
   {!visible && <p className={styles.postsNote}>Aucun poste sur cette page.</p>}
   <div className={registerStyle.summary}>
-    <span>{visible} / {rows.length} postes{register && register.total > rows.length ? ` sur cette page - ${register.total} au total` : ""}</span>
+    <span>{visible} / {rows.length} postes{register.total > rows.length ? ` sur cette page - ${register.total} au total` : ""}</span>
     {(filters.query || filters.system || filters.filter !== "all" || filters.folded.size > 0) &&
       <Button variant="ghost" size="sm" type="button" onClick={() => change(INITIAL_REGISTER_FILTER)}>Tout afficher</Button>}
   </div>

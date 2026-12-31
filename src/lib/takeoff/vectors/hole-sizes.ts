@@ -1,7 +1,7 @@
 import { DRAINAGE_NETWORKS } from "@/lib/takeoff/rules/network-diameters";
 import type { NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isPen } from "@/lib/takeoff/vectors/colors";
-import { distanceToSegment, orientation, orientationGap, returnsToStart, type Point, type Segment, type SegmentGrid, type SegmentIndex } from "@/lib/takeoff/vectors/geometry";
+import { distanceToSegment, orientation, orientationGap, pathPoints, pointsBox, PT_PER_MM, returnsToStart, ringArea, type Point, type Segment, type SegmentGrid, type SegmentIndex } from "@/lib/takeoff/vectors/geometry";
 import { labelWidth } from "@/lib/takeoff/vectors/label-pens";
 import type { LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { networksJoin } from "@/lib/takeoff/vectors/legend";
@@ -17,7 +17,6 @@ import type { Attachment } from "@/lib/takeoff/vectors/run-labels";
 // - the hole itself, drawn at the printed size on the pipe's axis, in a wall, in another pen than the pipe's;
 // - the branch, within reach of the text, where the rest of the main prints another size (isByBranch).
 
-const PT_PER_MM = 72 / 25.4;
 /** How far a hole's drawn width may be from its printed size, how much longer than wide, and how far its centre lies off the pipe. */
 const HOLE_WIDTH = 0.12, HOLE_ROUND = 1.15, HOLE_OFF_PT = 1;
 /** A hole fills this share of its box, a square all of it and a circle 0.79: the triangle of an arrow, half at most. */
@@ -79,16 +78,10 @@ export function holeSizes(model: PageModel, page: SegmentGrid, denominator: numb
       seen.add(path);
       const { start, count, closed, group } = paths[path];
       if (!(closed || returnsToStart(points, start, count)) || own.has(groups[group].color) || count > MOST_CORNERS) return false;
-      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, twice = 0;
-      for (let k = start; k < start + count; k += 1) {
-        const next = k + 1 < start + count ? k + 1 : start;
-        twice += points[2 * k] * points[2 * next + 1] - points[2 * next] * points[2 * k + 1];
-        x0 = Math.min(x0, points[2 * k]); x1 = Math.max(x1, points[2 * k]);
-        y0 = Math.min(y0, points[2 * k + 1]); y1 = Math.max(y1, points[2 * k + 1]);
-      }
+      const { x0, y0, x1, y1 } = pointsBox(pathPoints(points, start, count));
       const [least, most] = [Math.min(x1 - x0, y1 - y0), Math.max(x1 - x0, y1 - y0)], centre = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
       if (most > HOLE_ROUND * least || Math.abs((least + most) / 2 - size) > HOLE_WIDTH * size) return false;
-      if (Math.abs(twice) / 2 < HOLE_FILL * (x1 - x0) * (y1 - y0)) return false;
+      if (ringArea(points, start, count) < HOLE_FILL * (x1 - x0) * (y1 - y0)) return false;
       if (distanceToSegment(centre, axis) > HOLE_OFF_PT + run.width / 2) return false;
       return near.some((other) => {
         const wall = read(other);

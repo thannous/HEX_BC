@@ -19,7 +19,6 @@ import {
 import { importLinkedDpgfSource } from "@/lib/estimates/linked-dpgf-client";
 import { insertAssemblyIntoVersion } from "@/lib/estimates/assemblies-client";
 import { insertTemplateIntoVersion } from "@/lib/estimates/templates-client";
-import { materializeVersionZeroDraft } from "@/lib/estimates/version-zero-drafts-client";
 import { saveEstimateVersion } from "@/lib/estimates/version-settings-client";
 import { updateEstimateStatus } from "@/lib/estimates/version-lifecycle-client";
 import {
@@ -94,7 +93,6 @@ const structuralCases: Array<{ name: string; run: () => Promise<unknown>; data: 
   { name: "import de sections", run: () => importEstimateSections(ID, { sourceVersionId: OTHER, sectionIds: [ITEM], mode: "append" }), data: { sourceVersionId: OTHER, targetVersionId: ID, mode: "append", importedSectionsCount: 1, importedLinesCount: 1, createdSectionIds: [OTHER], createdLineIds: [ITEM], totals: { total_ht_cents: 100, total_tax_cents: 20, total_ttc_cents: 120 } } },
   { name: "import DPGF", run: () => importLinkedDpgfSource(ID), data: { sourceImportId: OTHER, targetVersionId: ID, createdSectionId: ITEM, importedLinesCount: 1, skippedLinesCount: 0, createdLineIds: [OTHER], totals: { total_ht_cents: 100, total_tax_cents: 20, total_ttc_cents: 120 } } },
   { name: "application de structure", run: () => applyEstimateStructureDraft(ID, OTHER, { mode: "create_empty", selectedRootNodeIds: [ITEM] }), data: { draftId: OTHER, versionId: ID, mode: "create_empty", createdCount: 1, mergedCount: 0, skippedCount: 0 } },
-  { name: "matérialisation V0", run: () => materializeVersionZeroDraft(ID, OTHER), data: { status: "applied" } },
   { name: "insertion de template", run: () => insertTemplateIntoVersion(OTHER, { versionId: ID }), data: { items: [{ id: ITEM }] } },
   { name: "insertion d’ouvrage", run: () => insertAssemblyIntoVersion(OTHER, { versionId: ID }), data: { items: [{ id: ITEM }], totals: { total_ht_cents: 100, total_tax_cents: 20, total_ttc_cents: 120 } } },
 ];

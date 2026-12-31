@@ -18,7 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { frenchDateOnly } from "@/lib/date-only";
 import { NativeSelect } from "@/components/ui/native-select";
-import { hasSupplierReply, INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
+import { hasSupplierReply, INTERNAL_NOTE_LIMIT, requestTypes, sellerDocument, withRecipientFields, type Batch, type Recipient } from "@/lib/estimates/consultation/drafts";
 import { localDay } from "@/lib/estimates/kit-price-sources";
 import { formatDecimalInput } from "@/lib/numeric-input/parsers";
 import { formatCurrency, type SupportedEstimateCurrency } from "@/lib/money";
@@ -58,19 +58,21 @@ function SentRequest({ batch, recipient }: { batch: Batch; recipient: Recipient 
     <div>
       <h3 className="font-semibold">Demande envoyée à {recipient.supplier}</h3>
       <p className="break-words">{[recipient.subject, recipient.address].filter(Boolean).join(" - ")}</p>
-      <p className="text-muted-foreground">{due ? "Réponse souhaitée le " + due : "Aucune échéance précisée dans la demande."}</p>
+      {!recipient.message && <p className="text-muted-foreground">{due ? "Réponse souhaitée le " + due : "Aucune échéance précisée dans la demande."}</p>}
     </div>
-    {recipient.intro && <p>{recipient.intro}</p>}
-    <ul className="divide-y divide-border">
-      {batch.lines.map((line, i) => {
-        const article = recipient.articles[i];
-        return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
-          <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" - ")}</span>
-          <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{displayUnit(line.unit)}</strong>
-        </li>;
-      })}
-    </ul>
-    {recipient.closing && <p className="whitespace-pre-line">{recipient.closing}</p>}
+    {recipient.message ? <p className="whitespace-pre-line break-words">{recipient.message}</p> : <>
+      {recipient.intro && <p>{recipient.intro}</p>}
+      <ul className="divide-y divide-border">
+        {batch.lines.map((line, i) => {
+          const article = recipient.articles[i];
+          return !article.excluded && <li key={line.key} className="flex items-baseline justify-between gap-2 py-2">
+            <span className="min-w-0 break-words">{[article.title, article.details, article.ref].filter(Boolean).join(" - ")}</span>
+            <strong className="shrink-0 tabular-nums">{article.unitOnly ? "PU / " : formatDecimalInput(line.quantity) + " "}{displayUnit(line.unit)}</strong>
+          </li>;
+        })}
+      </ul>
+      {recipient.closing && <p className="whitespace-pre-line">{recipient.closing}</p>}
+    </>}
     <InternalSources batch={batch} />
   </section>;
 }
@@ -197,15 +199,19 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
   const [copied, setCopied] = useState("");
   const recipient = batch.recipients[index];
   const revision = useRef(0);
-  useLayoutEffect(() => () => { revision.current++; }, [update, index, offers, editable]);
+  // The parents pass a new `update` on each render. Only a change of the request makes a pending read stale.
+  useLayoutEffect(() => () => { revision.current++; }, [batch, index, offers, editable]);
 
   const answered = hasSupplierReply(recipient);
   const frozen = answered || recipient.requested;
   const template = profile?.scope === scope && !frozen && editable ? profile.template : undefined;
-  const doc = sellerDocument(batch, recipient, template ?? "mail");
+  const draft = sellerDocument(batch, recipient, template ?? "mail");
+  const doc = draft && recipient.requested && recipient.message
+    ? { ...draft, parts: recipient.message.split("\n"), headings: [] } : draft;
   async function loadSavedText(previewOnly: boolean) {
     const revisionAtStart = revision.current;
     setCopied("");
+    setLoading(true);
     try {
       const { readMyConsultationTemplate } = await import("@/lib/estimates/consultation/read");
       const { renderConsultationMessage } = await import("@/lib/material-requests/consultation-template");
@@ -225,22 +231,17 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       });
       const sections = body.split("ARTICLES_MERGEONE");
       if (sections.length !== 2) { setCopied("Le modèle doit contenir un bloc de lignes."); return; }
-      if (revision.current !== revisionAtStart) return;
       patch(index, { intro: sections[0].replace(/^Bonjour[,]?\s*/iu, "").trim(), signature: sections[1].trim() });
     } catch { setCopied("Modèle indisponible. Le brouillon reste inchangé."); }
+    finally { setLoading(false); }
   }
   function patch(i: number, fields: Partial<Recipient>) {
     setCopied("");
     if ("intro" in fields || "greeting" in fields || "signature" in fields || "closing" in fields || "kind" in fields) {
       setProfile(null);
     }
-    const current=batch.recipients[i];
-    if ((fields.reference!==undefined&&fields.reference!==current.reference) ||
-      (fields.date!==undefined&&fields.date!==current.date) ||
-      (fields.validUntil!==undefined&&fields.validUntil!==current.validUntil)) {
-      fields.articles=current.articles.map(a=>({...a,retained:false,reusable:deal?false:a.reusable}));
-    }
-    update({ ...batch, recipients: batch.recipients.map((r, n) => n === i ? { ...r, ...fields, token: offers ? r.token : crypto.randomUUID() } : r) });
+    update({ ...batch, recipients: batch.recipients.map((r, n) => n === i
+      ? { ...withRecipientFields(r, fields, !!deal), token: offers ? r.token : crypto.randomUUID() } : r) });
   }
   function article(i: number, row: number, value: Partial<Recipient["articles"][number]>) {
     patch(i, { articles: batch.recipients[i].articles.map((a, n) => n === row ? { ...a, ...value, ...(value.price !== undefined ? {retained: false, reusable: undefined} : {}) } : a) });
@@ -256,10 +257,9 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
         className={recipient.requested ? "self-start" : "self-start @[49rem]/mail:col-start-2 @[49rem]/mail:row-start-1"}>
         <SupplierMail key={index} doc={doc} template={template} feedback={copied} notify={setCopied}
           editable={editable} expired={recipient.deadline < today} ready={ready}
-          toggleTemplate={editable && !frozen ? async () => {
-            if (template) { setProfile(null); setCopied(""); return; }
-            setLoading(true);
-            try { await loadSavedText(true); } finally { setLoading(false); }
+          toggleTemplate={editable && !frozen ? () => {
+            if (template) { setProfile(null); setCopied(""); }
+            else void loadSavedText(true);
           } : undefined} />
       </Disclosure>}
       {!recipient.requested && <fieldset disabled={!editable || frozen} className="min-w-0 space-y-4 @[49rem]/mail:col-start-1 @[49rem]/mail:row-start-1">
@@ -278,7 +278,7 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
           <option value="service">Fourniture avec prestation</option>
         </NativeSelect>
         {!recipient.intro && !recipient.signature && <Button type="button" variant="outline"
-          onClick={async () => { setLoading(true); try { await loadSavedText(false); } finally { setLoading(false); } }}>
+          onClick={() => void loadSavedText(false)}>
           Préremplir l&apos;introduction et la signature
         </Button>}
         <label className="block text-xs">Salutation<Input placeholder="Bonjour," maxLength={160}
@@ -330,7 +330,8 @@ export function SupplierDrafts({ scope, offers, batch, currency, editable, updat
       {editable && !answered && <label className="flex items-center gap-2 text-sm md:col-span-full">
         <input type="checkbox" checked={!!recipient.requested} disabled={!doc && !recipient.requested}
           onChange={e => update({ ...batch, recipients: batch.recipients.map((r, i) =>
-            i === index ? { ...r, requested: e.target.checked } : r) })} />
+            i === index ? { ...r, requested: e.target.checked,
+              message: e.target.checked && template ? doc?.parts.join("\n") : undefined } : r) })} />
         J&apos;ai envoyé cette demande depuis ma messagerie
       </label>}
     </div>

@@ -1,6 +1,7 @@
 import { CONFIDENCE_DOUBT_CODES, type ConfidenceDoubtCode } from "@/lib/takeoff/confidence-doubts";
 import { isAirNetwork, type NetworkCode } from "@/lib/takeoff/trade-keys";
 import { isMeasuredNetwork, isModelSource } from "@/lib/takeoff/vectors/classify";
+import { PT_PER_MM } from "@/lib/takeoff/vectors/geometry";
 import { PARENT_NETWORK } from "@/lib/takeoff/vectors/legend";
 import type { MeasuredNetwork, NetworkRun, ReviewExtent } from "@/lib/takeoff/vectors/measure";
 import { BAND_MAX_PT, RUN_GAP_PT } from "@/lib/takeoff/vectors/measure-tolerances";
@@ -109,7 +110,6 @@ export function twinLength(mine: readonly NetworkRun[], family: readonly Network
   }, 0);
 }
 
-const PT_PER_MM = 72 / 25.4;
 /** How far a duct's drawn width may stray from its section at the scale: a quarter of it, and a point for the pens. */
 export const DUCT_WIDTH_TOLERANCE = { share: 0.25, pt: 1 } as const;
 

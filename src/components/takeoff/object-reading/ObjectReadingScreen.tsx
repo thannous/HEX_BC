@@ -60,7 +60,7 @@ export function ObjectReadingScreen({ projectId, sheet, page: first }: { project
     window.history.replaceState(null, "", objectSheetHref(projectId, sheet.planFileId, next));
   };
   return (
-    <div className="flex h-full min-h-0 flex-col" data-layout="workbench" data-typography-workshop="">
+    <div className="flex h-full min-h-0 flex-col" data-typography-workshop="">
       <h1 className="sr-only">{TITLE}</h1>
       {sheet.plan ? <CountedSheet projectId={projectId} sheet={sheet} plan={sheet.plan} page={page} trail={trail} onPage={turn} />
         : <UnopenedSheet projectId={projectId} planFileId={sheet.planFileId} trail={trail} />}

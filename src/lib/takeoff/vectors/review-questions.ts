@@ -1,14 +1,14 @@
 import type { NetworkCode, PipeNetworkCode } from "@/lib/takeoff/trade-keys";
 import { isAirNetwork, NETWORK_CODES } from "@/lib/takeoff/trade-keys";
 import { candidateFilterReasons, type CandidateFilterReason } from "@/lib/takeoff/vectors/candidate-filter";
-import { acceptedConfidence, dismissedGroups, isMarked, isMeasuredNetwork, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
+import { dismissedGroups, isMarked, isMeasuredNetwork, isUndecided, LABEL_AGREEMENT, undecidedGroups } from "@/lib/takeoff/vectors/classify";
 import { areFrankColors, hueOf, isGrey, isPen } from "@/lib/takeoff/vectors/colors";
-import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, polylineLength, SegmentIndex, segmentLength, textFrame, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
+import { boxContains, distanceToSegment, emptyBox, extendBox, orientation, orientationGap, polylineLength, SegmentIndex, segmentLength, type Box, type Segment } from "@/lib/takeoff/vectors/geometry";
 import { mergeTextLines, readMergedLabelBlocks, type LabelBlock } from "@/lib/takeoff/vectors/labels";
 import { commonNetwork, isTintOrShade, networksJoin } from "@/lib/takeoff/vectors/legend";
 import { readStrokes, type PageModel } from "@/lib/takeoff/vectors/page-model";
 import type { VectorPageReading } from "@/lib/takeoff/vectors/pipeline";
-import { besideName } from "@/lib/takeoff/vectors/pipe-names";
+import { pensBeside, strokesUnder } from "@/lib/takeoff/vectors/pipe-names";
 import { airMayBePipes, networksNamedAnywhere, normalizeToken, ownLayer, saysNotToLay } from "@/lib/takeoff/vectors/vocabulary";
 
 // What a member is asked of a sheet, and in what order: the pens (or layers) the reading leaves without a network. The
@@ -153,15 +153,9 @@ type Evidence = {
  * under it, as the lines of a hatch or of a ceiling do.
  */
 function writersOf(block: LabelBlock, strokes: SegmentIndex, penOf: readonly number[]): number[] {
-  const { left, right } = besideName(block, strokes), after = new Set(right.map((id) => penOf[id]));
-  const both = [...new Set(left.map((id) => penOf[id]))].filter((group) => after.has(group));
+  const both = pensBeside(block, strokes, penOf);
   if (both.length === 0) return [];
-  const { centre, height, glyphs: [{ width }] } = block, { cos, sin } = textFrame(block.angle), half = (width - height) / 2;
-  const under = new Set(strokes.near(centre, width / 2).filter((id) => {
-    const { x0, y0, x1, y1 } = strokes.segments[id], ends = [[x0 - centre.x, y0 - centre.y], [x1 - centre.x, y1 - centre.y]];
-    const along = ends.map(([x, y]) => x * cos + y * sin);
-    return ends.every(([x, y]) => Math.abs(y * cos - x * sin) <= height) && Math.min(...along) < half && Math.max(...along) > -half;
-  }).map((id) => penOf[id]));
+  const under = new Set(strokesUnder(block, strokes).map((id) => penOf[id]));
   return both.filter((group) => !under.has(group));
 }
 
@@ -365,10 +359,9 @@ function openGroups({ model, reading }: ReviewedSheet) {
 function smallPens({ model, reading }: ReviewedSheet, open: readonly number[]) {
   if (reading.mode === "raster") return [];
   const known = new Set(open);
-  return reading.groups.flatMap(({ class: network, source, confidence }, id) => {
-    const { hidden, nearWhite, visibleLength_pt } = model.groups[id], needed = acceptedConfidence(source);
-    const undecided = network === null || (needed !== null && (confidence ?? 0) < needed);
-    return undecided && !known.has(id) && !hidden && !nearWhite && visibleLength_pt > 0 ? [id] : [];
+  return reading.groups.flatMap((group, id) => {
+    const { hidden, nearWhite, visibleLength_pt } = model.groups[id];
+    return isUndecided(group) && !known.has(id) && !hidden && !nearWhite && visibleLength_pt > 0 ? [id] : [];
   });
 }
 

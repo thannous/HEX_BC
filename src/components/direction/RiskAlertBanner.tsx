@@ -96,7 +96,7 @@ export function RiskAlertBanner({ alerts }: Readonly<Props>) {
               </div>
 
               {decidable && editing ? (
-                <DirectionAlertNoteForm alert={alert} decision={decision} confirmLabel="Confirmer" className="mt-4 max-w-2xl" />
+                <DirectionAlertNoteForm alert={alert} decision={decision} className="mt-4 max-w-2xl" />
               ) : null}
             </article>
           );

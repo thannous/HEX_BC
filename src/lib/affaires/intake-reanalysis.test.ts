@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
@@ -16,6 +18,7 @@ import { readLinkedDriveDocument } from "@/lib/affaires/google-drive/content";
 import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { callStructuredAi } from "@/lib/ai/structured-ai";
 import { retryAffaireDocumentAnalysis } from "@/lib/affaires/intake-analysis-server";
+import { buildAffaireIntakeReanalysisUpdate } from "@/lib/affaires/intake-reanalysis";
 import { syncAffaireIntakeDocumentPriorities } from "@/lib/affaires/intake-document-priorities";
 import { canRetryDossierDocument, type DossierDocument } from "@/lib/affaires/document-triage";
 import { createEmptyAffaireIntakeExtractedMetadata } from "@/lib/affaires/intake";
@@ -300,6 +303,83 @@ describe("Drive revision review", () => {
     expect(callStructuredAi).not.toHaveBeenCalled();
     expect(payerRight).not.toHaveBeenCalled();
   });
+  it("keeps what the AI read of the same bytes, and drops it for another version", async () => {
+    const text = Buffer.from("CCTP fictif");
+    const sourceSha256 = createHash("sha256").update(text).digest("hex");
+    const scope = { id: "a".repeat(64), receipt: "b".repeat(64), date: manualDate, lots: ["Plomberie"] };
+    const facts = { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Client fictif", detectedLots: ["Ventilation"], documentNature: "CCTP",
+      dceScopes: [scope] };
+    vi.mocked(readLinkedDriveDocument).mockResolvedValue({
+      file: { id: "plan_demo", name: "CCTP.txt", version: "2", mimeType: "text/plain" }, bytes: text,
+    });
+    Object.assign(document, { file_name: "CCTP.txt", mime_type: "text/plain", document_kind: "cctp" });
+    const contentReading = { status: "completed", sourceSha256 };
+    document.extracted_metadata = { ...facts, contentReading };
+    await review();
+    expect(document.extracted_metadata).toEqual({ ...facts, contentReading });
+    const unread = { status: "unread", sourceSha256 };
+    // Neither a failed reading nor one from before the hashes says which bytes the facts come from: the revision does.
+    for (const earlier of [{ status: "failed", sourceSha256 }, { status: "failed" }, undefined]) {
+      Object.assign(document, { drive_revision: "2", extracted_metadata: { ...facts, ...(earlier && { contentReading: earlier }) } });
+      await review();
+      expect(document.extracted_metadata).toEqual({ ...facts, contentReading: unread });
+    }
+    for (const earlier of [{ status: "completed", sourceSha256: "c".repeat(64) }, { status: "failed", sourceSha256 }, undefined]) {
+      Object.assign(document, { drive_revision: "1", extracted_metadata: { ...facts, ...(earlier && { contentReading: earlier }) } });
+      await review();
+      expect(document.extracted_metadata).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), dceScopes: [scope], contentReading: unread });
+    }
+  });
+  it("still knows the client of an unchanged file once Drive answers again", async () => {
+    document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Client fictif", detectedLots: ["Ventilation"] };
+    vi.mocked(readLinkedDriveDocument).mockResolvedValue({
+      file: { id: "plan_demo", name: "plan.pdf", version: "1", mimeType: "application/pdf" }, bytes: Buffer.from([37, 80, 68, 70]) });
+    vi.mocked(readLinkedDriveDocument).mockRejectedValueOnce(new Error("offline"));
+    await expect(review()).resolves.toMatchObject({ analyzed: false });
+    expect(document.extracted_metadata).toMatchObject({ contentReading: { status: "failed" } });
+    await expect(review()).resolves.toMatchObject({ analyzed: true });
+    expect(document.extracted_metadata).toMatchObject({ clientName: "Client fictif", detectedLots: ["Ventilation"], contentReading: { status: "unread" } });
+  });
+  describe("a drawing or a planning whose notes come from the AI", () => {
+    const seen = { page: 1, text: "V01 DN 25 EFS" };
+    const pdf = async (...lines: string[]) => {
+      const file = await PDFDocument.create();
+      const page = file.addPage();
+      lines.forEach((line, i) => page.drawText(line, { x: 40, y: 700 - 20 * i, size: 12 }));
+      return Buffer.from(await file.save());
+    };
+    const reread = async (bytes: Buffer<ArrayBuffer>, metadata: Row, readFrom: Buffer = bytes) => {
+      vi.mocked(readLinkedDriveDocument).mockResolvedValue({
+        file: { id: "plan_demo", name: "plan.pdf", version: "2", mimeType: "application/pdf" }, bytes });
+      const sha = (value: Buffer) => createHash("sha256").update(value).digest("hex");
+      document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Ancien client", drawingNotes: [seen],
+        contentReading: { status: "completed", sourceSha256: sha(readFrom) }, ...metadata };
+      await review();
+      return { extracted: document.extracted_metadata as Row, sourceSha256: sha(bytes) };
+    };
+    it("keeps them with their reading on the same bytes, next to what the rules read", async () => {
+      const bytes = await pdf("PLAN D'IMPLANTATION", "V02 DN 32 EFS");
+      const { extracted, sourceSha256 } = await reread(bytes, { drawingView: { kind: "implantation" }, drawingPartial: false });
+      expect(extracted).toMatchObject({ clientName: "Ancien client", contentReading: { status: "completed", sourceSha256 },
+        drawingNotes: expect.arrayContaining([seen, { page: 1, text: "V02 DN 32 EFS" }]) });
+    });
+    it("drops them when the plan changed, and keeps the view chosen by hand and the confirmed scales", async () => {
+      const scaleSheets = { sha256: "c".repeat(64), sheets: [] };
+      const { extracted, sourceSha256 } = await reread(await pdf("PLAN D'IMPLANTATION", "V02 DN 32 EFS"),
+        { drawingView: { kind: "synoptique", manual: true, pages: [{ page: 4, kind: "detail" }], scaleSheets,
+          inspectedPages: 4, suggestions: [{ page: 4, kind: "detail" }] } }, await pdf("indice A"));
+      expect(extracted).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), drawingPartial: false, drawingNotes: [{ page: 1, text: "V02 DN 32 EFS" }],
+        drawingView: { kind: "synoptique", manual: true, pages: [{ page: 1, kind: "implantation" }], scaleSheets },
+        contentReading: { status: "partial", sourceSha256 } });
+    });
+    it("drops them when the planning changed", async () => {
+      Object.assign(document, { document_kind: "annexes", file_name: "Planning.pdf" });
+      const { extracted, sourceSha256 } = await reread(await pdf("Phase 1 du 5 au 30 avril 2027"),
+        { documentUse: "planning", drawingNotes: [{ page: 1, text: "Phase 1 du 3 au 14 mars 2027" }] }, await pdf("indice A"));
+      expect(extracted).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), documentUse: "planning",
+        contentReading: { status: "unread", sourceSha256 } });
+    });
+  });
   it("keeps the previous revision and plan generation when the Drive read fails", async () => {
     Object.assign(document, { classification_source: "heuristic", manually_overridden_at: null });
     vi.mocked(readLinkedDriveDocument).mockRejectedValueOnce(new Error("offline"));
@@ -311,4 +391,14 @@ describe("Drive revision review", () => {
     await expect(review()).resolves.toMatchObject({ usedFallback: true });
     expect(document).toMatchObject({ drive_revision: "1", classified_at: manualDate });
   });
+});
+
+it("keeps the nature that the rules read on the cover of a quote", () => {
+  const extracted_metadata = createEmptyAffaireIntakeExtractedMetadata();
+  const { values } = buildAffaireIntakeReanalysisUpdate({
+    document: { document_kind: "a_classer", extracted_metadata }, preserveManualClassification: false, rulesApplied: true, now: manualDate,
+    classification: { source: "heuristic", result: { documentKind: "commercial_quote", confidence: 0.6, issues: [],
+      extractedMetadata: { ...extracted_metadata, documentNature: "Proposition commerciale", contentReading: { status: "unread" } } } },
+  });
+  expect(values.extracted_metadata.documentNature).toBe("Proposition commerciale");
 });

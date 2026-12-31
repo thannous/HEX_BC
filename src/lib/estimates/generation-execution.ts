@@ -25,7 +25,7 @@ export function mapEstimateGenerationWriteError(error: PostgrestError, message: 
 export async function withEstimateGenerationExecution<T>(input: {
   supabase: SupabaseClient<Database>;
   versionId: string;
-  operation: "structure_draft" | "version_zero_draft";
+  operation: "structure_draft";
   pageSessionId: string | null | undefined;
   useAi: boolean;
   run: (execution: GenerationExecution) => Promise<T>;

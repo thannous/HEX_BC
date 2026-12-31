@@ -7,10 +7,7 @@ import type { EstimateChecklistCriterion, EstimateChecklistResult } from "@/lib/
 import type { ClipboardPreviewValues } from "@/lib/estimates/clipboard";
 import type { ExistingSection } from "@/lib/estimates/editor-item-tree";
 import type { EstimateQualityFilter } from "@/lib/estimates/editor-quality-filter";
-import type {
-  EstimateEditorData,
-  VersionZeroDraftSummary,
-} from "@/lib/estimates/editor-read-contracts";
+import type { EstimateEditorData } from "@/lib/estimates/editor-read-contracts";
 import type { EstimateSettingsState, SettingsSection } from "@/lib/estimates/editor-settings-state";
 import type { ExclusionRecallLine } from "@/lib/estimates/offer-limits-recall";
 import type {
@@ -98,9 +95,6 @@ export type EstimateEditorToolbarProps = {
   onExportBdc: () => void;
   onImportDpgfSource: () => void;
   showImportDpgfSource: boolean;
-  onOpenVersionZeroDialog?: () => void;
-  versionZeroActionLabel?: string;
-  isVersionZeroActionDisabled?: boolean;
   isExcelExportDisabled: boolean;
   isCsvExportDisabled: boolean;
   isDpgfExportDisabled: boolean;
@@ -485,16 +479,6 @@ export type GeneratedOuvrageDialogProps = {
   mutationBlockedMessage: string;
   ensureMutationCanProceed: (actionLabel: string) => Promise<boolean>;
   onClose: (result?: { insertedCount?: number }) => void;
-};
-
-export type VersionZeroDraftDialogProps = {
-  isOpen: boolean;
-  versionId: string;
-  summary: VersionZeroDraftSummary | null;
-  isMutationBlocked: boolean;
-  mutationBlockedMessage: string;
-  ensureMutationCanProceed: (actionLabel: string) => Promise<boolean>;
-  onClose: (result?: { materialized?: boolean }) => void;
 };
 
 export type EstimateSendGatingDialogProps = {

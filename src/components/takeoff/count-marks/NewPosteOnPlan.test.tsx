@@ -96,4 +96,17 @@ describe("the pointing a poste just created waits for", () => {
     shown.rerender({ itemId: ITEM });
     expect(shown.result.current.armFor).toBeNull();
   });
+
+  // The poste shown is reused, opened from the list without a page: its address names the page a render later.
+  it("waits for the page it was asked for, and is dropped once another page is shown", () => {
+    const shown = renderHook(({ page }) => usePendingPointing(ITEM, page), { initialProps: { page: null as number | null } });
+    act(() => shown.result.current.arm({ itemId: ITEM, answerId: CREATED_ANSWER, page: 2 }));
+    expect(shown.result.current.armFor).toBeNull();
+    shown.rerender({ page: 2 });
+    expect(shown.result.current.armFor).toBe(CREATED_ANSWER);
+    shown.rerender({ page: 3 });
+    expect(shown.result.current.armFor).toBeNull();
+    shown.rerender({ page: 2 });
+    expect(shown.result.current.armFor).toBeNull();
+  });
 });

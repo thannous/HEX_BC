@@ -158,6 +158,22 @@ describe("counter-study", () => {
       "Multi-niveaux",
     ]);
   });
+  it.each([
+    ["Calorifuge mousse ep 19 mm", "Eau froide"],
+    ["Calorifuge EF Ep. 25 mm", "Eau froide"],
+    ["CALORIFUGE EP 19 MM", "Eau froide"],
+    ["Électrovanne EV 230 V", "Eau froide"],
+    ["Vanne papillon VP DN50", "Eau froide"],
+    ["Descente EP DN 100", "Eaux pluviales"],
+    ["Collecteur EP 100", "Eaux pluviales"],
+    ["Calorifuge EP Ø100 ep 19 mm", "Eaux pluviales"],
+    ["Attente eaux vannes", "Eaux vannes"],
+    ["Collecteur EU / EV", "Réseaux mixtes"],
+  ])("reads a two-letter code only where it names a network: %s", (title, network) => {
+    const section = { ...base, id: "section", parent_id: null, item_type: "section" as const, title: "Eau froide" };
+    const items = [section, { ...base, parent_id: "section", title }];
+    expect(studyRows({ ...estimate, items })[0].network).toBe(network);
+  });
   it("rejects orphaned trees instead of reporting a false total", () => {
     expect(() => studyRows({ ...estimate, items: [base] })).toThrow(/incomplète/);
   });

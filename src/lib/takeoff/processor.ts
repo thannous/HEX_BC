@@ -1,4 +1,3 @@
-import { getAuthenticatedContext } from "@/lib/auth/tenant-context";
 import { readingReporter } from "./report-reading-progress";
 import { assertLocalTakeoffExecutionHost, resolveLocalTakeoffProvider, type LocalTakeoffProvider } from "@/lib/ai/chatgpt-takeoff";
 import type { StructuredCall, StructuredCallOptions } from "@/lib/ai/structured-call";
@@ -51,15 +50,9 @@ import { toNonEmptyString } from "@/lib/value-guards";
 // The claim needs a model; when the creator's plan cannot be read, only the provider is known.
 const UNRESOLVED_LOCAL_MODEL = "chatgpt";
 
-type ProcessLevelContext = {
-  supabase: Supabase;
-  tenantId: string | null;
-  userId: string | null;
-};
-
 export type ProcessLevelCOptions = {
-  supabase?: Supabase;
-  tenantId?: string;
+  supabase: Supabase;
+  tenantId: string;
   userId?: string;
   now?: () => Date;
   /** Resolves the job's local provider; the owned-worker journeys pass a controlled one. */
@@ -85,32 +78,13 @@ export type ProcessLevelCResult = {
   metricsSummary?: ProcessLevelCMetricsSummary;
 };
 
-async function resolveContext(
-  options: ProcessLevelCOptions
-): Promise<ProcessLevelContext> {
-  if (options.supabase) {
-    return {
-      supabase: options.supabase,
-      tenantId: options.tenantId ?? null,
-      userId: options.userId ?? null,
-    };
-  }
-
-  const authenticatedContext = await getAuthenticatedContext();
-  return {
-    supabase: authenticatedContext.supabase,
-    tenantId: options.tenantId ?? authenticatedContext.tenantId,
-    userId: options.userId ?? authenticatedContext.userId,
-  };
-}
-
 /**
  * One attempt of a detailed takeoff, the only level still read. A stored job of a former level is refused before its
  * claim: the worker closes it (async-worker.ts).
  */
 export async function processLevelC(
   jobId: string,
-  options: ProcessLevelCOptions = {}
+  options: ProcessLevelCOptions
 ): Promise<ProcessLevelCResult> {
   const normalizedJobId = jobId.trim();
   if (normalizedJobId.length === 0) {
@@ -122,7 +96,7 @@ export async function processLevelC(
     });
   }
 
-  const context = await resolveContext(options);
+  const { supabase, tenantId } = options;
   const resolveProvider = options.resolveProvider ?? resolveLocalTakeoffProvider;
   const now = options.now ?? (() => new Date());
   let promptVersion: string = getTakeoffPromptVersion();
@@ -158,9 +132,9 @@ export async function processLevelC(
 
   try {
     job = await getTakeoffJobForProcessing({
-      supabase: context.supabase,
+      supabase,
       jobId: normalizedJobId,
-      tenantId: context.tenantId,
+      tenantId,
     });
 
     if (job.level !== TAKEOFF_LEVEL_C) {
@@ -176,18 +150,18 @@ export async function processLevelC(
     const hostId = await assertLocalTakeoffExecutionHost(job);
     let resolved: { provider: LocalTakeoffProvider } | { error: unknown };
     // Resolved before the claim (its model is recorded by it); each paid call reads the lease the claim then took.
-    try { resolved = { provider: await resolveTakeoffExecutionProvider(context.supabase, job, resolveProvider,
+    try { resolved = { provider: await resolveTakeoffExecutionProvider(supabase, job, resolveProvider,
       () => job?.processing_lease_token ?? null) }; }
     catch (error) { resolved = { error }; }
     if ("provider" in resolved) model = resolved.provider.model;
     // Lot 4: the measuring order before the claim (no read for a job without a request), so that the claim records the
     // prompt the job reads with; a failed read ends the job once claimed, as a provider that cannot be resolved does.
     let itemList: { order: TakeoffItemListOrder | null } | { error: unknown };
-    try { itemList = { order: await readTakeoffItemListOrder(context.supabase, job) }; } catch (error) { itemList = { error }; }
+    try { itemList = { order: await readTakeoffItemListOrder(supabase, job) }; } catch (error) { itemList = { error }; }
     if ("order" in itemList && itemList.order) promptVersion = POSTE_EXCHANGE_PROMPT_VERSION;
 
     job = await markJobAsProcessing({
-      supabase: context.supabase,
+      supabase,
       job,
       hostId,
       startedAtIso: processingStartedAt.toISOString(),
@@ -207,16 +181,16 @@ export async function processLevelC(
       return runWithTakeoffLeaseRenewal(renewProcessingLease, () => localProvider.call<T>(providerOptions));
     };
 
-    const actorUserId = context.userId ?? job.created_by;
+    const actorUserId = options.userId ?? job.created_by;
     await logProcessingAuditEvent({
-      supabase: context.supabase,
+      supabase,
       userId: actorUserId,
       job,
     });
 
-    const report = readingReporter(context.supabase, job);
+    const report = readingReporter(supabase, job);
     await report({ stage: "preparing" });
-    const sourceFile = await loadTakeoffSource({ supabase: context.supabase, job });
+    const sourceFile = await loadTakeoffSource({ supabase, job });
     levelCSourceFileName = sourceFile.fileName;
     const preparation = sourceFile.preparationSnapshot?.preparation;
     const automatic = preparation?.measurement_method?.kind === "automatic";
@@ -242,9 +216,9 @@ export async function processLevelC(
         onPage: renewProcessingLease, onDrawing, context: { jobId: claimed.id, tenantId: claimed.tenant_id },
         ...(unit ? { maxPages: unit.vectorPages } : {}),
         // The pens members said of these plan files' pages (« cette couleur est l’EF ») read again in this reading.
-        ...await keptPensOfJob(context.supabase, claimed, sourceFile),
+        ...await keptPensOfJob(supabase, claimed, sourceFile),
         // What the cards asked before the launch propose for the pens left open: none while the company's switch is off.
-        ...await keptCardsOfJob(context.supabase, claimed, sourceFile),
+        ...await keptCardsOfJob(supabase, claimed, sourceFile),
         decisions: takeoffVectorLocalGroupsHook({ paidClassifier, jobId: claimed.id, tenantId: claimed.tenant_id, userId: claimed.created_by ?? null,
           provider: apiVectorCall ? { ...localProvider,
             callApiVectorGroup: async (options) => runWithTakeoffLeaseRenewal(renewProcessingLease,
@@ -257,12 +231,12 @@ export async function processLevelC(
     // Lot 4: a plan read against its request's sealed list ends with the publication of its answers (awaited here, so
     // that its failure is recorded below under the lease).
     if (itemList.order) {
-      return await processItemListLevelC({ supabase: context.supabase, job, sourceFile, call, model, order: itemList.order,
+      return await processItemListLevelC({ supabase, job, sourceFile, call, model, order: itemList.order,
         userId: actorUserId, processingStartedAt, now, renewLease: renewProcessingLease, readVectors, report });
     }
     const levelCResult = await processLevelCChunks({
       report,
-      supabase: context.supabase,
+      supabase,
       job,
       sourceFile,
       call,
@@ -292,7 +266,7 @@ export async function processLevelC(
     );
 
     const persisted = await finalizeTakeoffResult({
-      supabase: context.supabase,
+      supabase,
       job,
       exchange: levelCResult.normalizedExchange,
       itemsForInsert: levelCResult.itemsForInsert,
@@ -306,7 +280,7 @@ export async function processLevelC(
       promptVersion,
       runMetrics: buildLevelCRunMetricRows({
         job, metrics: levelCResult.chunkMetrics, hint: { sourceFileName: sourceFile.fileName },
-        supabase: context.supabase,
+        supabase,
       }),
       providerMeta: {
         ...levelCResult.providerMeta,
@@ -318,7 +292,7 @@ export async function processLevelC(
     });
 
     await logCompletedAuditEvent({
-      supabase: context.supabase,
+      supabase,
       userId: actorUserId,
       job,
       resultId: persisted.resultId,
@@ -360,7 +334,7 @@ export async function processLevelC(
       await renewProcessingLease();
       const retainMetrics = chunkMetricsToPersist.length > 0;
       const recorded = await recordLocalTakeoffFailure({
-        supabase: context.supabase,
+        supabase,
         job,
         completedAtIso: completedAt.toISOString(),
         durationMs,
@@ -368,7 +342,7 @@ export async function processLevelC(
         diagnostic: buildFailureDiagnostic({ error: mappedError, durationMs, model, promptVersion, retainMetrics }),
         runMetrics: retainMetrics
           ? buildLevelCRunMetricRows({
-              supabase: context.supabase,
+              supabase,
               job,
               metrics: chunkMetricsToPersist,
               hint: {
@@ -383,8 +357,8 @@ export async function processLevelC(
       });
 
       await logFailedAuditEvent({
-        supabase: context.supabase,
-        userId: context.userId ?? job.created_by,
+        supabase,
+        userId: options.userId ?? job.created_by,
         job,
         error: recorded,
       });
@@ -392,6 +366,6 @@ export async function processLevelC(
 
     throw mappedError;
   } finally {
-    if (heldSlot) await releaseTakeoffHostSlot(context.supabase, heldSlot);
+    if (heldSlot) await releaseTakeoffHostSlot(supabase, heldSlot);
   }
 }

@@ -15,13 +15,10 @@ import {
   PlusIcon,
   RulerIcon,
   ShoppingCartIcon,
-  SparklesIcon,
   SplitIcon,
 } from "lucide-react";
 
 import { SUPPLY_COST_ANCHOR } from "@/components/material-requests/format";
-import { isEstimateAiDraftEnabled } from "@/lib/estimates/ai-draft-availability";
-import type { VersionZeroDraftSummary } from "@/lib/estimates/editor-read-contracts";
 import type { AffaireHubSummaryResult } from "@/lib/affaires/server";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -36,7 +33,6 @@ import { type AffaireHubPlansSummaryData } from "@/lib/affaires/hub-plans-summar
 /** The current version's actions, in the head of « Chiffrage »: the outlined ones, « Plus », then the section's one ink. */
 export function AffaireHubActionBar({
   summary,
-  versionZeroSummary,
   takeoffEnabled,
   plansSummary,
   freshStart = false,
@@ -47,7 +43,6 @@ export function AffaireHubActionBar({
   menuItems,
 }: {
   summary: AffaireHubSummaryResult;
-  versionZeroSummary?: VersionZeroDraftSummary | null;
   takeoffEnabled?: boolean;
   plansSummary?: AffaireHubPlansSummaryData | null;
   /** No document, DPGF or line yet: « Page du devis » stands under « Plus ». */
@@ -73,10 +68,6 @@ export function AffaireHubActionBar({
   // The estimate page holds the status, the send and the acceptance, which the supply budget waits for (TI-691).
   const estimatePageHref = `/dashboard/estimates/${currentVersion.id}`;
   const estimatePageTitle = "Statut, envoi et acceptation du devis";
-  const showVersionZero =
-    currentVersion.status === "draft" &&
-    isEstimateAiDraftEnabled() &&
-    (versionZeroSummary?.activeDraft || versionZeroSummary?.canGenerate);
 
   return (
     <>
@@ -105,12 +96,6 @@ export function AffaireHubActionBar({
             <DropdownMenuItem render={<Link href={takeoffHref} />}>
               <RulerIcon aria-hidden="true" />
               Ouvrir les métrés
-            </DropdownMenuItem>
-          ) : null}
-          {showVersionZero ? (
-            <DropdownMenuItem render={<Link href={`/dashboard/estimates/${currentVersion.id}/edit?openVersionZero=1`} />}>
-              <SparklesIcon aria-hidden="true" />
-              {versionZeroSummary?.activeDraft ? "Revoir la version zéro" : "Générer la version zéro"}
             </DropdownMenuItem>
           ) : null}
           {freshStart ? (
