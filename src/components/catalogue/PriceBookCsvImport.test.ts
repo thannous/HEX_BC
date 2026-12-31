@@ -346,6 +346,39 @@ describe("the corrections file, loaded again in the same screen", () => {
     expect(kept(corrections).map((row) => row.slice(row.indexOf(";") + 1))).toEqual(rows);
   });
 
+  it.each([
+    ["designation", "Tube inox 2", TUBE, "TUBE-28"],
+    ["reference", "Vanne fict", VANNE, "Vanne fictive (kg)"],
+  ])("resolves a %s by product id without changing the offer", async (column, input, id, value) => {
+    suggestions = [{ type: "product", input, matches: [{ id, value, confidence: 0.9 }] }];
+    await load([`fournisseur;${column};prix;unite`, `Négoce Fictif;${input};10,00;ml`]);
+    fireEvent.click(screen.getByRole("button", { name: /Résoudre automatiquement/i }));
+    await screen.findByText("Résolution automatique appliquée.");
+    expect(await importedOffers()).toEqual([[SUPPLIER, id, 1000, "ml", "EUR"]]);
+  });
+
+  it("does not select the first product when the best scores tie", async () => {
+    suggestions = [{ type: "product", input: "Tube", matches: [
+      { id: TUBE, value: "TUBE-28", confidence: 0.9 }, { id: VANNE, value: "Tube 32", confidence: 0.9 },
+    ] }];
+    await load(["fournisseur;reference;prix", "Négoce Fictif;Tube;10,00"]);
+    fireEvent.click(screen.getByRole("button", { name: /Résoudre automatiquement/i }));
+    await screen.findByText("Aucune résolution automatique fiable n’a été trouvée.");
+    expect(screen.getByRole("button", IMPORT_BUTTON)).toBeDisabled();
+  });
+
+  it("discards product resolutions and the previous preview when a column changes", async () => {
+    suggestions = [{ type: "product", input: "Tube inox 2", matches: [{ id: TUBE, value: "TUBE-28", confidence: 0.9 }] }];
+    await load(["fournisseur;reference;prix", "Négoce Fictif;Tube inox 2;10,00"]);
+    fireEvent.click(screen.getByRole("button", { name: /Résoudre automatiquement/i }));
+    await screen.findByText("Résolution automatique appliquée.");
+    expect(screen.getByRole("button", IMPORT_BUTTON)).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Champ cible pour reference"), { target: { value: "product_designation" } });
+    expect(screen.queryByRole("button", IMPORT_BUTTON)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Mettre à jour l’aperçu" }));
+    expect(await screen.findByRole("button", IMPORT_BUTTON)).toBeDisabled();
+  });
+
   const SHIFTED = [
     "fournisseur;reference;designation;conditionnement;prix;unite",
     'Négoce Fictif;TUBE-28;"Tube 1/2"; inox";10;12,50;ml',

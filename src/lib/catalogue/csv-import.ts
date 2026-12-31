@@ -143,6 +143,7 @@ export type ValidatePriceBookRowsOptions = {
   /** The lines whose values may stand under another heading: none is priced. */
   pastHeadings?: Pick<PastHeadings, "lines" | "firstColumn">;
   lookups?: PriceBookLookups;
+  resolvedProducts?: ReadonlyMap<string, string>;
   profile?: PriceBookProfile;
   sourceImportId?: string | null;
   autoFillSingleSupplier?: boolean;
@@ -184,22 +185,8 @@ function priceUnitOf(cell: string, designation: string): PriceUnit {
   return { unit: stated, unitFromDesignation: stated !== null };
 }
 
-/**
- * The cell a resolution keeps the file's own text of a column in, when it writes a catalogue article over it
- * (applyAutomaticResolutions): the unit is read in the file's designation, never in the name of the article it was
- * resolved to, and the corrections file never names another article than the file did.
- */
-export const priceBookSourceCell = (column: string) => `\u0000source:${column}`;
-
-function fileArticleOf(row: CsvImportRow, values: PriceBookMappedValues, columns: { reference?: string; designation?: string }): FileArticle {
-  const read = (column: string | undefined, value: string) => {
-    const kept = column && priceBookSourceCell(column);
-    return kept && kept in row ? coerceCellToString(row[kept]) : value;
-  };
-  return {
-    reference: read(columns.reference, values.product_reference),
-    designation: read(columns.designation, values.product_designation),
-  };
+function fileArticleOf(values: PriceBookMappedValues): FileArticle {
+  return { reference: values.product_reference, designation: values.product_designation };
 }
 
 /** One unit as offers are compared: the referential's code, else its token; none is the database's « u ». */
@@ -543,13 +530,20 @@ function matchOne<Entry>(bucket: Entry[] = []): { entry?: Entry; match: "exact" 
 
 function resolveIdentifiers(
   values: PriceBookMappedValues,
-  index: PriceBookLookupIndex
+  index: PriceBookLookupIndex,
+  resolutions: ReadonlyMap<string, ProductLookupEntry>
 ): ResolvedIdentifiers {
   // The index holds no empty key: a blank value is not found.
   const supplier = matchOne(index.suppliersByName.get(normalizeForMatch(values.supplier_name)));
   let product = matchOne(index.productsByRef.get(normalizeForMatch(values.product_reference)));
   if (product.match === "not_found") {
     product = matchOne(index.productsByDesignation.get(normalizeForMatch(values.product_designation)));
+  }
+
+  // Resolve only unknowns. Never replace an exact match or settle an ambiguous one.
+  if (product.match === "not_found") {
+    const entry = resolutions.get(values.product_reference || values.product_designation);
+    if (entry) product = { entry, match: "exact" };
   }
 
   return {
@@ -670,7 +664,7 @@ function normalizeMMBdcRows(
       candidates.push({
         lineNumber,
         values,
-        source: fileArticleOf(row, values, { reference: "ID" }),
+        source: fileArticleOf(values),
         metadata: {
           supplierSource: offer.prefix,
           autofilledSupplier,
@@ -694,7 +688,7 @@ function normalizeMMBdcRows(
           message: "Ligne ignorée : aucun prix fournisseur renseigné.",
         }],
         values,
-        source: fileArticleOf(row, values, { reference: "ID" }),
+        source: fileArticleOf(values),
       });
 
       ignoredRows.push(ignored);
@@ -743,8 +737,7 @@ function normalizeGenericRows(
       autofilledSupplierCount += 1;
     }
 
-    // The file's own designation, even once a resolution wrote an article's name over it.
-    const source = fileArticleOf(row, values, { reference: targetToSource.product_reference, designation: targetToSource.product_designation });
+    const source = fileArticleOf(values);
     const unitCell = readMappedCell(row, targetToSource, "unit");
     const errorCode = isCorrectionsFile ? coerceCellToString(row.error_code) : "";
     const unitRequired = !unitCell && (errorCode === "UNIT_REQUIRED" || (errorCode === "UNIT_CONFLICT" && !givesEveryUnit));
@@ -940,6 +933,14 @@ export async function validatePriceBookRows(
   const lookupIndex = options.lookups
     ? buildPriceBookLookupIndex(options.lookups)
     : null;
+  const resolutions = new Map<string, ProductLookupEntry>();
+  if (options.resolvedProducts?.size && options.lookups) {
+    const byId = new Map(options.lookups.products.map(product => [product.id, product]));
+    for (const [text, id] of options.resolvedProducts) {
+      const product = byId.get(id);
+      if (product) resolutions.set(text, product);
+    }
+  }
   let duplicateCandidatesCount = 0;
   // A member who maps a column after the last titled one reads there on purpose; one without a heading before it changes nothing.
   const { lines: linesPast = [], firstColumn = Infinity } = options.pastHeadings ?? {};
@@ -1002,7 +1003,7 @@ export async function validatePriceBookRows(
         }
 
         if (hasSupplierInput || hasProductInput) {
-          resolvedInfo = resolveIdentifiers(mappedValues, lookupIndex);
+          resolvedInfo = resolveIdentifiers(mappedValues, lookupIndex, resolutions);
 
           if (hasSupplierInput) {
             if (resolvedInfo.supplier_match === "not_found") {
