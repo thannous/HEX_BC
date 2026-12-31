@@ -94,12 +94,16 @@ export async function tree({ supabase, tenantId }: Context, start: string[], up:
 
 // Mirror refresh_estimate_assembly_rollup, including untouched items, sibling
 // kits, hourly rates and rounding per line and child.
-export async function project(c: Context, offers: Tariff[], articles: Article[]) {
+export async function project(
+  c: Context,
+  offers: (Pick<Tariff, "product" | "net" | "unit"> & { transport: string | null })[],
+  articles: Article[],
+) {
   const { supabase, tenantId } = c;
   const byProduct = new Map(offers.map((t) => [t.product, t]));
   if (byProduct.size !== offers.length) throw new Error("Une seule référence par article.");
   const changedModes = new Set(
-    articles.filter((a) => a.transport !== (byProduct.get(a.id)?.transport ?? null)).map((a) => a.id),
+    articles.filter((a) => a.transport !== byProduct.get(a.id)?.transport).map((a) => a.id),
   );
   const affected = rows(
     await read([...byProduct.keys()], (ids) =>

@@ -178,7 +178,6 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
       !book.sellers.some((s) => s.id === t.supplier) ||
       l?.is_active === false ||
       l?.reference_needs_review ||
-      (validate && p.transport && p.transport !== t.transport) ||
       sku.toLowerCase() !== t.sku.toLowerCase() ||
       !tariffPurchase(t) ||
       new Decimal(t.quantity).dp() > 3 ||
@@ -193,7 +192,6 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
     t.sku = sku;
     references.set(key, sku);
   }
-  const impact = validate ? await project(c, offers, book.articles) : [];
   // The catalogue keeps one tariff per supplier, article, start date and minimum
   // (supplier_pricebook_unique_window_idx), active or not. A second offer for the
   // same key therefore changes that tariff. Its previous version stays in the history.
@@ -207,13 +205,18 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
         r.valid_from === t.date &&
         Number(r.min_quantity) === price.min_quantity,
     );
+    const validity = resolvePriceValidity(t.date, t.until);
+    const kept = {
+      transport: t.transport ? null : (row?.transport_mode ?? null),
+      until: t.until || !row || row.valid_to === validity.valid_to ? null : row.valid_to,
+    };
     const terms = {
       unit: price.unit,
       unit_price_cents: price.unit_price_cents,
-      valid_to: row && !t.until ? row.valid_to : resolvePriceValidity(t.date, t.until).valid_to,
+      valid_to: kept.until ?? validity.valid_to,
       notes: tariffNotes(t),
       is_active: true,
-      transport_mode: t.transport ?? row?.transport_mode ?? null,
+      transport_mode: t.transport ?? kept.transport,
       ...(conversion ?? {
         estimate_unit_code: null,
         estimate_units_per_purchase_unit: null,
@@ -224,8 +227,22 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
       (l) => l.product_id === t.product && l.supplier_id === t.supplier && l.supplier_sku,
     );
     const same = named && !!row && Object.entries(terms).every(([k, v]) => row[k as keyof typeof terms] === v);
-    return { t, price, conversion, row, same, terms: named ? terms : { ...terms, supplier_sku: t.sku } };
+    const reference = book.articles.find((a) => a.id === t.product)?.transport;
+    if (
+      (validate && reference && reference !== terms.transport_mode) ||
+      // A new price is never saved on a tariff that has already ended.
+      (terms.valid_to < today && (validate || !same))
+    )
+      throw new Error("Article, validité ou correspondance à vérifier.");
+    return { t, price, conversion, row, same, kept, terms: named ? terms : { ...terms, supplier_sku: t.sku } };
   });
+  const impact = validate
+    ? await project(
+        c,
+        plan.map(({ t, terms }) => ({ ...t, transport: terms.transport_mode })),
+        book.articles,
+      )
+    : [];
   const replaced = plan.flatMap(({ t, row, same, terms }) =>
     row && !same
       ? [
@@ -243,7 +260,11 @@ async function inspect(scope: string, input: Tariff[], validate: boolean) {
         ]
       : [],
   );
-  return { c, plan, preview: { impact, replaced } };
+  // The costs and the reference follow the conditions kept: they are part of what the user confirms.
+  const kept = plan.flatMap(({ t, kept }) =>
+    kept.transport || kept.until ? [{ product: t.product, supplier: t.supplier, ...kept }] : [],
+  );
+  return { c, plan, preview: { impact, replaced, kept } };
 }
 
 /** The offers of a batch are written one by one: a colleague may edit a tariff before its turn comes. */

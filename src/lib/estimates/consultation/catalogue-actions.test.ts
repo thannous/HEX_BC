@@ -56,10 +56,10 @@ const impact = [
   { id: "B", name: "Réseau", before: 670, after: 1570, direct: false },
 ];
 /** What the user confirms when no existing tariff is replaced: the costs alone. */
-const unchanged = JSON.stringify({ impact: [], replaced: [] });
-const costs = JSON.stringify({ impact, replaced: [] });
+const unchanged = JSON.stringify({ impact: [], replaced: [], kept: [] });
+const costs = JSON.stringify({ impact, replaced: [], kept: [] });
 /** What the user confirms after reading the review. */
-const agreed = async (offers: Tariff[]) => JSON.stringify(await previewTariffs(scope, offers, false));
+const agreed = async (offers: Tariff[], validate = false) => JSON.stringify(await previewTariffs(scope, offers, validate));
 const engineer = () => ({
   tenantId: "company",
   userId: "member",
@@ -87,6 +87,11 @@ function from(name: string) {
     order() {
       return this;
     },
+    // A short list is read without a page.
+    get data() {
+      return rows;
+    },
+    error: null,
     range() {
       // Copies, as a database gives them: a later edit does not reach what was read.
       return { data: rows.map((r) => ({ ...r })), count: rows.length, error: null };
@@ -166,7 +171,7 @@ beforeEach(() => {
   });
 });
 it("projette les parents et conserve les autres enfants, sans rien écrire", async () => {
-  expect(await previewTariffs(scope, [offer], true)).toEqual({ impact, replaced: [] });
+  expect(await previewTariffs(scope, [offer], true)).toEqual({ impact, replaced: [], kept: [] });
   expect(api.write).not.toHaveBeenCalled();
   expect(api.validate).not.toHaveBeenCalled();
 });
@@ -344,6 +349,7 @@ it.each([
     replaced: [
       { product, supplier, version: "r1", cents: 250, unit: "u", active: true, transport: null, until: null },
     ],
+    kept: [],
   });
   expect(await recordTariffs(scope, [next], false, await agreed([next]))).toEqual({
     ok: true,
@@ -391,14 +397,33 @@ it("garde le transport et la fin de validité précisés depuis, et annonce ceux
   const end = tariff.valid_to as string;
   Object.assign(tariff, { transport_mode: "included", valid_to: offer.date, updated_at: "r2" });
   // The same offer again: what it leaves open is not a change.
-  expect(await recordTariffs(scope, [offer], false, unchanged)).toEqual({ ok: true, archived: 0, applied: 0 });
+  expect(await recordTariffs(scope, [offer], false, await agreed([offer]))).toEqual({ ok: true, archived: 0, applied: 0 });
   const lower = { ...offer, net: 205 };
+  expect(await previewTariffs(scope, [lower], false)).toMatchObject({
+    replaced: [{ transport: null, until: null }],
+    kept: [{ product, supplier, transport: "included", until: offer.date }],
+  });
   expect((await recordTariffs(scope, [lower], false, await agreed([lower]))).archived).toBe(1);
   expect(tariff).toMatchObject({ unit_price_cents: 205, transport_mode: "included", valid_to: offer.date });
   const stated: Tariff = { ...lower, transport: "excluded", until: end };
-  expect((await previewTariffs(scope, [stated], false)).replaced).toEqual([
-    expect.objectContaining({ transport: "included", until: offer.date }),
-  ]);
+  expect(await previewTariffs(scope, [stated], false)).toMatchObject({
+    replaced: [{ transport: "included", until: offer.date }],
+    kept: [],
+  });
+});
+it("n'enregistre jamais un nouveau prix sur un tarif déjà terminé, sauf si l'offre donne sa date de fin", async () => {
+  const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const past = { ...offer, date: day(-10) };
+  await recordTariffs(scope, [past], false, unchanged);
+  Object.assign(db.supplier_pricebook[0], { valid_to: day(-1) });
+  const lower = { ...past, net: 205 };
+  for (const validate of [true, false]) await expect(previewTariffs(scope, [lower], validate)).rejects.toThrow(/validité/);
+  // The same offer changes nothing when it is archived again, but cannot become the reference.
+  expect(await previewTariffs(scope, [past], false)).toMatchObject({ replaced: [], kept: [{ until: day(-1) }] });
+  await expect(previewTariffs(scope, [past], true)).rejects.toThrow(/validité/);
+  const stated = { ...lower, until: day(30) };
+  expect((await recordTariffs(scope, [stated], false, await agreed([stated]))).archived).toBe(1);
+  expect(db.supplier_pricebook[0]).toMatchObject({ unit_price_cents: 205, valid_to: day(30) });
 });
 it("valide la référence avec le transport que porte déjà le tarif", async () => {
   await recordTariffs(scope, [offer], false, unchanged);
@@ -410,8 +435,21 @@ it("valide la référence avec le transport que porte déjà le tarif", async ()
       product_updated_at: "r1",
     },
   });
-  expect(await recordTariffs(scope, [offer], true, costs)).toEqual({ ok: true, archived: 0, applied: 1 });
+  // The supply provision depends on it: the costs announced are those of the same offer with its transport stated.
+  db.supply_types = [{ id: "tube", code: "tube", default_fo_provision: 1.05, transport_fo_coefficient: 1.01 }];
+  Object.assign(db.estimate_assembly_items[0], { k_fo: 1.05, supply_type_id: "tube", source_metadata: { k_fo_manual: false } });
+  const stated: Tariff = { ...offer, transport: "included" };
+  const announced = await previewTariffs(scope, [offer], true);
+  expect(announced.impact).toEqual((await previewTariffs(scope, [stated], true)).impact);
+  expect(announced.impact[0].after).toBe(505);
+  expect(announced.kept).toEqual([{ product, supplier, transport: "included", until: null }]);
+  expect(await recordTariffs(scope, [offer], true, JSON.stringify(announced))).toEqual({ ok: true, archived: 0, applied: 1 });
   expect(api.validate).toHaveBeenCalledWith(expect.objectContaining({ transport_mode: "included" }));
+  // Once the reference has this transport, the same offer still suits it. Another transport does not.
+  db.products[0].reference_transport_mode = "included";
+  expect((await previewTariffs(scope, [offer], true)).kept).toHaveLength(1);
+  db.products[0].reference_transport_mode = "excluded";
+  await expect(previewTariffs(scope, [offer], true)).rejects.toThrow(/correspondance/);
 });
 it("n'écrase jamais un tarif modifié par un collègue après l'aperçu ou pendant l'archivage", async () => {
   await recordTariffs(scope, [offer], false, unchanged);

@@ -69,18 +69,23 @@ export function NetReview({
     () => previewTariffs(account, prices, !archive),
     { revalidateOnFocus: false, shouldRetryOnError: false },
   );
-  // An existing tariff of the same supplier, article and date is changed in place.
+  const of = <R extends { product: string; supplier: string }>(list: R[] | undefined, t: Tariff | null) =>
+    t ? list?.find((r) => r.product === t.product && r.supplier === t.supplier) : undefined;
+  const conditions = (c: { transport: string | null; until: string | null }) => [
+    c.transport === "included" ? "transport inclus" : c.transport ? "hors transport" : "",
+    c.until ? "valable jusqu'au " + frenchDateOnly(c.until) : "",
+  ];
+  // An existing tariff of the same supplier, article and date is changed in place. It keeps what the offer leaves open.
   const replaces = (t: Tariff | null) => {
-    const old = t && preview?.replaced.find((r) => r.product === t.product && r.supplier === t.supplier);
-    if (!old) return null;
-    const terms = [
-      old.active ? "" : "tarif inactif",
-      old.transport === "included" ? "transport inclus" : old.transport ? "hors transport" : "",
-      old.until ? "valable jusqu'au " + frenchDateOnly(old.until) : "",
-    ].filter(Boolean);
+    const old = of(preview?.replaced, t),
+      kept = of(preview?.kept, t);
+    const changes = old && [money(old.cents) + " / " + old.unit, old.active ? "" : "tarif inactif", ...conditions(old)];
+    // When a reference is validated, the row of the offer already gives the end date.
+    const keeps = kept && (!archive || old) ? conditions({ ...kept, until: archive ? kept.until : null }) : [];
     return (
       <small className="block font-normal">
-        Remplace {[money(old.cents) + " / " + old.unit, ...terms].join(", ")}
+        {changes && <span className="block">Remplace {changes.filter(Boolean).join(", ")}</span>}
+        {keeps.some(Boolean) && <span className="block">Conserve : {keeps.filter(Boolean).join(", ")}</span>}
       </small>
     );
   };
@@ -105,7 +110,8 @@ export function NetReview({
     !archive &&
     prices.some((t) => {
       const mode = book.articles.find((a) => a.id === t.product)?.transport;
-      return mode && mode !== t.transport;
+      // An offer that says nothing takes the transport of its tariff: the preview checks it.
+      return mode && (t.transport ? mode !== t.transport : !!error);
     });
   const protectedRows = items.filter((r) => r.protected);
   const allowed =
@@ -218,7 +224,7 @@ export function NetReview({
                         r.validUntil
                           ? "Valable jusqu'au " + frenchDateOnly(r.validUntil)
                           : p.offer.tariff
-                            ? "Catalogue jusqu'au " + frenchDateOnly(maxPriceValidTo(r.date))
+                            ? "Catalogue jusqu'au " + frenchDateOnly(of(preview?.kept, p.offer.tariff)?.until ?? maxPriceValidTo(r.date))
                             : "",
                         r.transport === "included" ? "Port inclus" : r.transport === "excluded" ? "Hors transport" : "",
                         r.articles[p.index].pack ? "Lot de " + number(p.offer.pack) + " " + l.unit : "",

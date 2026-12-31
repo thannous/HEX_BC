@@ -69,8 +69,12 @@ it("ne prend pas la date proposée pour une réponse, puis annonce le tarif remp
     sellers: [{ id: supplier, name: "Atelier" }],
     links: [],
   });
-  const old = { version: "r1", cents: 250, unit: "u", active: true, transport: "included" as const, until: "2027-01-30" };
-  const preview = { impact: [], replaced: [{ product: article.id, supplier, ...old }] };
+  const old = { version: "r1", cents: 250, unit: "u", active: true, transport: "included" as const, until: null };
+  const preview = {
+    impact: [],
+    replaced: [{ product: article.id, supplier, ...old }],
+    kept: [{ product: article.id, supplier, transport: null, until: "2027-01-30" }],
+  };
   vi.mocked(previewTariffs).mockResolvedValue(preview);
   vi.mocked(recordTariffs).mockResolvedValue({ archived: 0, applied: 0, ok: false, product: article.id });
   render(<Table />);
@@ -87,10 +91,36 @@ it("ne prend pas la date proposée pour une réponse, puis annonce le tarif remp
   expect(latest.recipients[0].date).toBe(today);
 
   await user.click(screen.getByRole("button", { name: "Archiver les tarifs (1)" }));
-  expect(
-    await screen.findByText(/Remplace 2,50\s€ \/ u, transport inclus, valable jusqu'au 30\/01\/2027/),
-  ).toBeVisible();
+  expect(await screen.findByText(/^Remplace 2,50\s€ \/ u, transport inclus$/)).toBeVisible();
+  expect(screen.getByText("Conserve : valable jusqu'au 30/01/2027")).toBeVisible();
   await user.click(screen.getByRole("button", { name: "Confirmer l'archivage" }));
   expect(await screen.findByText(/Opération interrompue sur INT-R20\./)).toBeVisible();
   expect(recordTariffs).toHaveBeenCalledWith("t/u", [expect.objectContaining({ net: 205 })], false, JSON.stringify(preview));
+});
+
+it("valide la référence d'une offre sans transport avec celui que garde le tarif, et le dit", async () => {
+  const user = userEvent.setup();
+  // The reference already has this transport: the offer that does not repeat it is not refused.
+  vi.mocked(loadBook).mockResolvedValue({
+    admin: true,
+    articles: [{ ...article, transport: "included" }],
+    sellers: [{ id: supplier, name: "Atelier" }],
+    links: [],
+  });
+  vi.mocked(previewTariffs).mockResolvedValue({
+    impact: [],
+    replaced: [],
+    kept: [{ product: article.id, supplier, transport: "included", until: "2027-01-30" }],
+  });
+  render(<Table />);
+  await user.click(await screen.findByRole("button", { name: /^Saisir le net/ }));
+  await user.type(screen.getByLabelText("Référence fournisseur"), "A20");
+  await user.type(screen.getByLabelText(/^Prix net personnalisé/), "2,05");
+  await user.click(screen.getByRole("button", { name: "Enregistrer l'offre" }));
+  await user.click(screen.getByRole("button", { name: /^Retenir/ }));
+  await user.click(screen.getByRole("button", { name: "Voir l'impact" }));
+  expect(await screen.findByText("Conserve : transport inclus")).toBeVisible();
+  expect(screen.getByText(/Catalogue jusqu'au 30\/01\/2027/)).toBeVisible();
+  expect(screen.queryByText(/Le transport doit correspondre/)).toBeNull();
+  expect(screen.getByRole("button", { name: "Valider les références et actualiser les ouvrages" })).toBeEnabled();
 });
