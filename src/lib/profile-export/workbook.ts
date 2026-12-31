@@ -10,7 +10,8 @@ import type { FileInfo, Option } from "./selection";
 export type Context = AuthenticatedTenantContext & {
   has: (option: Option) => boolean;
 };
-export type Output = FileInfo & { read: () => Promise<Uint8Array> };
+/** `read` gives null for the file of an unfinished quote. */
+export type Output = FileInfo & { read: () => Promise<Uint8Array | null> };
 export type Sheet = {
   title: string;
   headers: string[];

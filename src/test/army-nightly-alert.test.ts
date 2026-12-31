@@ -191,11 +191,14 @@ describe("alert of a red TesterArmy campaign of main", () => {
     expect(givenUp).toMatchObject({ action: "comment", issue: 412 });
     if (givenUp.action !== "comment") throw new Error("unreachable");
     expect(givenUp.body).toContain("IDEMPOTENCY_WINDOW_EXPIRED");
-    // An e-mail given up is an event: the same code in another run is another loss, the same run is told once.
-    const both = { ...open, told: `${opened.body}\n${givenUp.body}` };
-    const abandoned = [missing, "email-given-up assembly-review IDEMPOTENCY_WINDOW_EXPIRED"];
-    expect(sweep(abandoned, both)).toEqual({ action: "none" });
-    expect(sweep(abandoned, { ...both, runUrl: `${RUN}1` })).toMatchObject({ action: "comment", issue: 412 });
+    // What a sweep gives up is an event: the same reason in another run is another loss, the same run is told once.
+    for (const lost of ["email-given-up assembly-review IDEMPOTENCY_WINDOW_EXPIRED", "task-given-up intake"]) {
+      const first = sweep([missing, lost], open);
+      if (first.action !== "comment") throw new Error("unreachable");
+      const both = { ...open, told: `${opened.body}\n${first.body}` };
+      expect(sweep([missing, lost], both)).toEqual({ action: "none" });
+      expect(sweep([missing, lost], { ...both, runUrl: `${RUN}1` })).toMatchObject({ action: "comment", issue: 412 });
+    }
     // A reason that cannot be read is told once as well, never taken for a known one.
     const unread = sweep(null, open);
     expect(unread).toMatchObject({ action: "comment", issue: 412 });
@@ -370,7 +373,7 @@ process.stdout.write(outs[Math.min(seen, outs.length - 1)]);
       expect(lines.some((line) => /^issue (comment|close) /u.test(line))).toBe(false);
     });
 
-    // An abandoned e-mail is known by one run only: a later verdict must not silence it, whatever else it silences.
+    // What a sweep gives up is known by one run only: a later verdict must not silence it, whatever else it silences.
     describe("a red sweep whose alert comes after a later sweep", () => {
       const reason = "email-given-up estimate ESTIMATE_EMAIL_PROVIDER_REJECTED";
       const at = (run: ReturnType<typeof runOf>, time: string) => ({ ...run, run_started_at: `2026-11-24T${time}:00Z` });
@@ -385,7 +388,7 @@ process.stdout.write(outs[Math.min(seen, outs.length - 1)]);
       const wrote = (lines: string[]) => lines.filter((line) => /^issue (create|comment|close) /u.test(line));
       const sweeps = listed("recover-durable-fallback.yml", [later, old]);
 
-      it("opens the issue for the abandoned e-mails alone", () => {
+      it.each([reason, "task-given-up intake"])("opens the issue for what it gave up alone (%s)", (reason) => {
         const { calls } = alert(old, [sweeps, jobs(56, ["recover"]), annotations(56, ["email-configuration-missing estimate", reason]),
           everyIssue([]), issues([])]);
         const created = calls.find((call) => call.line.startsWith("issue create"));

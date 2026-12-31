@@ -37,7 +37,8 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
   const [customize, setCustomize] = useState<number | null>(null);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [review, setReview] = useState(false);
-  const [sent, setSent] = useState(false);
+  /** The quotes the archive just sent holds only in part; null before a download. */
+  const [sent, setSent] = useState<number | null>(null);
   const action = useExportRequest(owner);
   const { items } = selection;
   const count = items.length;
@@ -45,15 +46,15 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
   function change(next: Selection) {
     action.reset();
     setInventory(null);
-    setSent(false);
+    setSent(null);
     setSelection({ ...next, quoteId: next.items.includes("quotes") ? next.quoteId : null });
   }
   function select(keys: Section[]) {
     change({ ...selection, items: toggle(items, keys, !keys.every(key => items.includes(key))) });
   }
   function download() {
-    setSent(false);
-    void action.download(selection, () => { setSent(true); setReview(false); });
+    setSent(null);
+    void action.download(selection, incomplete => { setSent(incomplete); setReview(false); });
   }
   const downloadButton = (
     <Button type="button" disabled={blocked} loading={action.busy === "archive"} onClick={download} rightIcon={<Download aria-hidden />}>
@@ -138,7 +139,7 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
                 {inventory ? ` · ${inventory.files.length} fichier${inventory.files.length === 1 ? "" : "s"}` : ""}
               </p>
               <p className="text-xs text-muted-foreground">
-                {action.busy === "archive" ? "Préparation du ZIP…" : sent ? "Téléchargement lancé" : "Archive ZIP avec inventaire"}
+                {action.busy === "archive" ? "Préparation du ZIP…" : sent !== null ? "Téléchargement lancé" : "Archive ZIP avec inventaire"}
               </p>
             </div>
           </div>
@@ -151,6 +152,9 @@ export function ProfileExport({ takeoffEnabled, ...owner }: ExportOwner & { take
               })}>Voir les fichiers</Button>
             {downloadButton}
           </div>
+          {sent ? <Alert variant="warning">
+            {sent > 1 ? `${sent} devis sont incomplets dans l'archive : voir Inventaire.txt.` : "1 devis est incomplet dans l'archive : voir Inventaire.txt."}
+          </Alert> : null}
           {action.error && !review ? <Alert variant="danger">{action.error}</Alert> : null}
         </div>
       </div>

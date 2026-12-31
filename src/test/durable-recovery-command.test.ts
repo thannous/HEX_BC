@@ -224,13 +224,13 @@ describe("durable recovery workflow command (local HTTP boundary)", () => {
     await expectBody(body, 0, "::warning::Recovery degraded");
   });
 
-  it.each<[(body: RecoveryBody) => void]>([
-    [(body) => { body.dueCount = 1; body.deadCount = 1; }],
-    [(body) => { body.emailOutbox = { claimed: 1, sent: 0, failed: 1, dead: 1, skipped: false, errors: [] }; }],
-  ])("fails when a retry budget is exhausted (%#)", async (mutate) => {
+  it.each<[string, (body: RecoveryBody) => void]>([
+    ["task-given-up intake", (body) => { body.dueCount = 1; body.deadCount = 1; }],
+    ["retry-budget-exhausted", (body) => { body.emailOutbox = { claimed: 1, sent: 0, failed: 1, dead: 1, skipped: false, errors: [] }; }],
+  ])("fails when a retry budget is exhausted (%s)", async (reason, mutate) => {
     const body = healthyResult();
     mutate(body);
-    await expectBody(body, 1, "::error::Recovery failed: retry-budget-exhausted");
+    await expectBody(body, 1, `::error::Recovery failed: ${reason}`);
   });
 
   it.each([

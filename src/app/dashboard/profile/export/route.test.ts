@@ -5,7 +5,8 @@ import { strFromU8, unzipSync } from "fflate";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { getEstimateVersionDetails } from "@/lib/estimates/version-read-server";
-import { optionIds, sectionIds, type Inventory } from "@/lib/profile-export/selection";
+import { internalError, mapSupabaseError, unprocessableEntity } from "@/lib/http/api-response";
+import { INCOMPLETE_QUOTES_HEADER, optionIds, sectionIds, type Inventory } from "@/lib/profile-export/selection";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   SENT_ENGINE_1_LINE, SENT_ENGINE_1_VERSION, SENT_ESTIMATE_IDS, SENT_ESTIMATE_PROJECT,
@@ -25,6 +26,18 @@ const tenantId = SENT_ESTIMATE_IDS.tenant;
 const base = "https://example.test";
 const version = { ...SENT_ENGINE_1_VERSION, status: "draft", estimate_projects: SENT_ESTIMATE_PROJECT };
 const identity = { userId, tenantId, role: "engineer" };
+/** Two current drafts of engine 3, as the profile lists them: the lines of the second are the test's. */
+const drafts = [1, 2].map(n => ({
+  ...version, id: `b1000000-0000-4000-8000-00000000000${n}`, project_id: `b2000000-0000-4000-8000-00000000000${n}`,
+  calc_engine_version: 3, margin_multiplier: 1, margin_bp: 0, sale_coefficient_fo: 1.2, sale_coefficient_mo: 1.2,
+  rounding_step_cents: 1, contractor_role: "principal",
+  estimate_projects: { ...SENT_ESTIMATE_PROJECT, id: `b2000000-0000-4000-8000-00000000000${n}`,
+    name: `Affaire ${n}`, estimate_reference: `FICT_D2600${n}` },
+}));
+const priced = { ...SENT_ENGINE_1_LINE, version_id: drafts[0].id, unit_code: "u", h_mo_per_unit: 1 };
+/** « Ajouter une ligne » leaves it so until the member fills it in: priced, without a unit. */
+const blank = { ...priced, id: "b3000000-0000-4000-8000-000000000002", version_id: drafts[1].id, title: "Nouvelle ligne",
+  quantity: 1, unit_price_ht_cents: 0, h_mo_per_unit: 0, labor_role_id: null, unit_code: null };
 const fixture = { id: "p", reference: "T1", designation: "=1+2", unit_price_cents: 0, reference_price_validation_id: null };
 
 beforeEach(() => {
@@ -49,8 +62,12 @@ function setup(tables: Record<string, unknown[]> = {}, role = "engineer", revisi
       }
       if (init?.method !== "GET") throw new Error("Écriture inattendue");
       if (table === "profiles") return Response.json({ full_name: "Camille", work_email: "travail@example.test", login: "EXCLUDED" });
-      if (table === "estimate_versions" && url.searchParams.has("id")) return Response.json({ ...version, content_revision: revision });
-      const data = tables[table] ?? [];
+      if (table === "estimate_versions" && url.searchParams.has("id")) {
+        const known = drafts.find(draft => url.searchParams.get("id") === "eq." + draft.id) ?? version;
+        return Response.json({ ...known, content_revision: revision });
+      }
+      const data = (tables[table] ?? []).filter(row => table !== "read_estimate_version_items" ||
+        (row as typeof blank).version_id === url.searchParams.get("p_version_id"));
       return Response.json(data, { headers: { "content-range": "0-" + (data.length - 1) + "/" + data.length } });
     } },
   });
@@ -190,4 +207,66 @@ it("rejects a changed revision, never uses an unlisted quote and reads drafts on
   const files = await unpack(await request({ items: ["quotes"], extras: ["pdf"] }));
   expect(Object.keys(files)).toEqual([expect.stringMatching(/-brouillon\.pdf$/), "Inventaire.txt"]);
   expect(pdf).toHaveBeenCalledWith(version.id, version.content_revision);
+});
+
+/** The two drafts, and what the readers of an estimate answer for them. */
+function setupDrafts(lines: unknown[]) {
+  vi.mocked(getEstimateVersionDetails).mockImplementation(async id =>
+    ({ version: drafts.find(draft => draft.id === id), items: [], labor_roles: [], margin_tiers: [], is_labor_split_enabled: false }) as never);
+  return setup({ estimate_versions: drafts, read_estimate_version_items: lines, labor_roles: [TODAY_LABOR_ROLE] });
+}
+
+it.each([
+  ["a new line without a unit", blank, "Une unité est requise"],
+  ["hours without a labour role", { ...blank, unit_code: "u", h_mo_per_unit: 1 }, "Un rôle de main-d'oeuvre est requis"],
+])("exports the other quotes beside an unfinished one, and says what it leaves out: %s", async (_label, line, reason) => {
+  setupDrafts([priced, line]);
+  const response = await request({ items: ["articles", "summary", "quotes"], extras: ["internal", "tax"] });
+  expect(response.headers.get(INCOMPLETE_QUOTES_HEADER)).toBe("1");
+  const files = await unpack(response);
+  const names = Object.keys(files);
+  expect(names).toEqual(["Bibliotheque/Articles.xlsx", expect.stringContaining(drafts[0].id), "Devis/Recapitulatif.xlsx", "Inventaire.txt"]);
+
+  const manifest = strFromU8(files["Inventaire.txt"]);
+  expect(manifest).toContain(`FICT_D26002 · Affaire 2 · V3 · Excel absent : ${reason}`);
+  expect(manifest).toContain(`FICT_D26002 · Affaire 2 · V3 · Montants absents du récapitulatif : ${reason}`);
+  expect(manifest).not.toContain(drafts[1].id);
+
+  const recap = await open(files["Devis/Recapitulatif.xlsx"]);
+  const current = recap.getWorksheet("Devis courants")!;
+  const column = (title: string) => (current.getRow(1).values as string[]).indexOf(title);
+  expect(["HT", "TVA", "TTC", "Remarque"].map(title => current.getRow(2).getCell(column(title)).value))
+    .toEqual([SENT_ESTIMATE_LIVE_HT_CENTS / 100, 31.2, 187.2, null]);
+  expect(["HT", "TVA", "TTC", "Remarque"].map(title => current.getRow(3).getCell(column(title)).value))
+    .toEqual([null, null, null, expect.stringContaining(reason)]);
+  const totals = recap.getWorksheet("Totaux courants")!;
+  expect(totals.rowCount).toBe(2);
+  expect(totals.getRow(2).values).toEqual([undefined, "EUR", 1, SENT_ESTIMATE_LIVE_HT_CENTS / 100, 31.2, 187.2]);
+});
+
+it("says why when only an unfinished quote is asked for", async () => {
+  setupDrafts([priced, blank]);
+  const alone = { items: ["quotes"], extras: ["internal"], quoteId: drafts[1].id };
+  const inventory: Inventory = await (await request({ ...alone, mode: "inventory" })).json();
+  for (const response of [await request(alone), await request({ ...alone, mode: "preview", file: inventory.files[0].name })]) {
+    expect(response.status).toBe(422);
+    expect((await response.json()).error).toMatch(/^Aucun fichier disponible\. Une unité est requise/);
+  }
+});
+
+it("leaves out the one PDF a quote cannot give, and refuses the archive for any other failure", async () => {
+  setupDrafts([priced]);
+  pdf.mockResolvedValueOnce({ buffer: Buffer.from("%PDF") })
+    .mockRejectedValueOnce(unprocessableEntity("Une page déborde.", undefined, "ESTIMATE_PDF_PAGE_OVERFLOW"));
+  const response = await request({ items: ["quotes"], extras: ["pdf"] });
+  expect(response.headers.get(INCOMPLETE_QUOTES_HEADER)).toBe("1");
+  const files = await unpack(response);
+  expect(Object.keys(files)).toEqual([expect.stringContaining(drafts[0].id), "Inventaire.txt"]);
+  expect(strFromU8(files["Inventaire.txt"])).toContain("FICT_D26002 · Affaire 2 · V3 · PDF absent : Une page déborde.");
+
+  pdf.mockResolvedValueOnce({ buffer: Buffer.from("%PDF") }).mockRejectedValueOnce(internalError("Rendu impossible."));
+  expect((await request({ items: ["quotes"], extras: ["pdf"] })).status).toBe(409);
+  // A database failure is a 400 as an unfinished quote is: it must not pass for one.
+  vi.mocked(getEstimateVersionDetails).mockRejectedValue(mapSupabaseError({ code: "57014", message: "timeout" }, "Lecture impossible."));
+  expect((await request({ items: ["quotes"], extras: ["internal"] })).status).toBe(400);
 });

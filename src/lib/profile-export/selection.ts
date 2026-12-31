@@ -38,6 +38,8 @@ export type ExportOwner = { userId: string; tenantId: string; role: TenantRole }
 export type Selection = { items: Section[]; extras: Option[]; quoteId: string | null };
 export type FileInfo = { name: string; detail: string };
 export type Inventory = { files: FileInfo[]; notes: string[]; quotes: { id: string; label: string }[] };
+/** How many quotes an archive holds only in part. */
+export const INCOMPLETE_QUOTES_HEADER = "X-Export-Incomplete-Quotes";
 export type Preview = { sheets: { name: string; rows: string[][] }[] };
 
 export function availableSections(role: TenantRole, takeoffEnabled: boolean) {

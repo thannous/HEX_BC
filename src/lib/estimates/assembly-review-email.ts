@@ -74,7 +74,8 @@ export async function deliverAssemblyReviewEmail(
   };
   const age = now.getTime() - Date.parse(claim.created_at);
   if (age >= NOTICE_STALE_AFTER_MS) return settle({ state: "failed", code: STALE_CODE });
-  if (age >= NOTICE_IDEMPOTENCY_WINDOW_MS) {
+  // The provider can only know the key from an earlier attempt, made at the soonest when the e-mail was queued.
+  if (claim.attempt_count > 1 && age >= NOTICE_IDEMPOTENCY_WINDOW_MS) {
     return settle({ state: "failed", code: "IDEMPOTENCY_WINDOW_EXPIRED" });
   }
   if (!isOneMailbox(claim.recipient_email)) {
@@ -144,7 +145,9 @@ async function sendDueReviewEmails(options: { limit?: number; clock?: () => numb
 
   const limit = Math.max(1, Math.min(options.limit ?? 10, 50));
   const deadline = clock() + DRAIN_BUDGET_MS;
-  for (let index = 0; index < limit && clock() < deadline; index += 1) {
+  // Without a configuration nothing is claimed: a claim is an attempt, and none could reach the provider.
+  const configured = isNoticeEmailConfigured(process.env);
+  for (let index = 0; configured && index < limit && clock() < deadline; index += 1) {
     const { data, error } = await client.rpc("claim_assembly_review_email");
     if (error) throw new Error("Impossible de réserver le courriel des ouvrages à valider.");
     const row = data?.[0];
@@ -174,7 +177,7 @@ async function sendDueReviewEmails(options: { limit?: number; clock?: () => numb
   // The queue is out of reach here, and an e-mail between two attempts is not claimed. The ouvrages themselves say
   // whether anything waits: no e-mail stays queued without one (queue_assembly_review_emails withdraws it), and one
   // whose e-mail was given up still waits for a validation nobody was told about.
-  if (!isNoticeEmailConfigured(process.env)) {
+  if (!configured) {
     const { data, error } = await client.from("estimate_assemblies").select("id").in("review_state", ["draft", "review"]).limit(1);
     if (error) throw new Error("Impossible de lire les ouvrages à valider.");
     report.configurationMissing = data.length > 0;

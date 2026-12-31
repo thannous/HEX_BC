@@ -164,7 +164,9 @@ function checkResult(body) {
   if (body.takeoffCompletionEmail?.failed) reasons.push("takeoff-email-drain-unavailable");
   if (body.assemblyReviewEmail?.failed) reasons.push("assembly-review-email-drain-unavailable");
   if ((email.blocked ?? 0) > 0) reasons.push("email-actor-blocked");
-  if (body.deadCount > 0 || email.dead > 0) reasons.push("retry-budget-exhausted");
+  // The sweep that gives a task up is the only one that knows it, as for an e-mail.
+  if (body.deadCount > 0) reasons.push("task-given-up intake");
+  if (email.dead > 0) reasons.push("retry-budget-exhausted");
   if (storage.skipped || storage.failed > storage.claimed ||
       (storage.errors.length > 0 && storage.failed === 0) ||
       email.failed > email.claimed || (email.errors.length > 0 && email.failed === 0) ||

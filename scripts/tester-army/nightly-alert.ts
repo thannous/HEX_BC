@@ -30,8 +30,8 @@ type WatchedWorkflow = {
   tellsOnce?: boolean;
   /** Its job prints why it fails, as error annotations that start with this text (scripts/check-durable-recovery.mjs). */
   reasonPrefix?: string;
-  /** The reasons that are an event only that run knows, not a state a later run tells again: they start with this text. */
-  eventReason?: string;
+  /** The reasons that are an event only that run knows, not a state a later run tells again: they start with one of these texts. */
+  eventReasons?: string[];
   /** Its runs speak of a moment, not of a revision: the one started later supersedes, on the same revision too. */
   byTime?: boolean;
 };
@@ -50,12 +50,13 @@ export const ALERT_WORKFLOWS: Record<string, WatchedWorkflow> = {
   "Quality Gate": { file: ".github/workflows/quality-gate.yml", artifact: null, events: ["push"], tellsOnce: true,
     meaning: "Ce workflow exécute sur main les contrôles statiques, TypeScript, tous les tests unitaires et le build ; une PR n'en lance qu'une partie. Tant qu'il est rouge, une autre PR peut échouer pour une raison qui n'est pas la sienne." },
   "Recover Durable Fallback": { file: ".github/workflows/recover-durable-fallback.yml", artifact: null, events: ["schedule"], tellsOnce: true,
-    reasonPrefix: "Recovery failed: ", eventReason: "email-given-up ", byTime: true,
+    reasonPrefix: "Recovery failed: ", eventReasons: ["email-given-up ", "task-given-up "], byTime: true,
     meaning: [
       "Ce passage envoie les e-mails en attente de la production et reprend les tâches interrompues.",
       "",
       "- `email-configuration-missing` : des e-mails de ce type attendent et le déploiement ne peut pas les écrire. Vérifier `EMAIL_FROM`, `RESEND_API_KEY`, `MERGEONE_TAKEOFF_EMAIL_ORIGIN`, et `EMAIL_REDIRECT_TO` ou `EMAIL_DELIVERY_MODE`. Les avis `takeoff-completion` et `assembly-review` se coupent en retirant `MERGEONE_NOTICE_EMAILS`.",
       "- `email-given-up` : des e-mails de ce type sont abandonnés, avec le code de la cause. Ils ne seront pas renvoyés, même quand ce ticket se ferme.",
+      "- `task-given-up` : l'analyse d'un dossier est abandonnée après ses reprises. Elle est à relancer depuis l'affaire.",
       "- `recovery-step-failed` : cette étape de la reprise a échoué ou n'a pas fini à temps ; les autres ont eu lieu.",
     ].join("\n") },
 };
@@ -141,7 +142,7 @@ export function planAlert(input: AlertInput): AlertPlan {
   // What fails: the reasons when the workflow gives them, else its failed jobs. An issue that tells it all is enough.
   const facts = reasons.length ? reasons : jobs.length ? jobs : [NO_FAILED_JOB];
   // An event is told once per run: the same code in a later run is another loss.
-  const isEvent = (fact: string) => watched?.eventReason !== undefined && fact.startsWith(`\`${watched.eventReason}`);
+  const isEvent = (fact: string) => watched?.eventReasons?.some((text) => fact.startsWith(`\`${text}`));
   const told = (fact: string) => input.told?.includes(fact) && (!isEvent(fact) || tellsRun(input.told, input.runUrl));
   if (watched?.tellsOnce && input.openIssue !== null && facts.every(told)) return { action: "none" };
   const lines = [`**${input.workflow}** ${input.late ? "était" : "est"} rouge sur ${revision} (${day}).`, "", `Run : ${input.runUrl}`, "",
@@ -310,7 +311,7 @@ function main() {
     : [];
   const read = verdict === "red" && watched.reasonPrefix ? readReasons(repository, failed.map((job) => job.id), watched.reasonPrefix) : null;
   // What only this run knows outlives a newer verdict. Annotations that could not be read may hold some.
-  const events = watched.eventReason ? (read ?? []).filter((reason) => reason.startsWith(watched.eventReason!)) : [];
+  const events = (read ?? []).filter((reason) => watched.eventReasons?.some((text) => reason.startsWith(text)));
   const outlives = events.length > 0 || read === undefined;
   const newer = newerVerdict();
   if (newer && (!outlives || alreadyTold(repository, run.name, runUrl))) return reportSuperseded(newer);

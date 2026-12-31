@@ -34,8 +34,9 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
-function readInBrowser(text: string) {
-  worker.onmessage!({ data: { requestId: "prix", buffer: new Uint8Array(new TextEncoder().encode(text)).buffer } });
+function readInBrowser(file: string | Uint8Array) {
+  const bytes = typeof file === "string" ? new TextEncoder().encode(file) : file;
+  worker.onmessage!({ data: { requestId: "prix", buffer: new Uint8Array(bytes).buffer } });
   return worker.postMessage.mock.lastCall![0];
 }
 
@@ -43,7 +44,7 @@ function readInBrowser(text: string) {
 async function correctionsOf(source: CsvImportRow[]): Promise<{ text: string; cells: string[][] }> {
   const { rejectedRows } = await validatePriceBookRows(source, MAPPING, { lookups: LOOKUPS });
   const text = priceCorrectionsCsv(rejectedRows);
-  const [header, ...cells] = text.trimEnd().split("\n")
+  const [header, ...cells] = text.replace(/^\uFEFF/, "").trimEnd().split("\n")
     .map((line) => line.split(";").map((cell) => cell.replace(/^"|"$/g, "").replace(/""/g, '"')));
   expect(header).toEqual(COLUMNS);
   return { text, cells };
@@ -77,6 +78,19 @@ describe("the price corrections file, loaded again", () => {
     const saved = [COLUMNS, ...corrections].map((cells) =>
       [...cells, "", ""].map((cell) => `"${cell.replace(/"/g, '""')}"`).join(delimiter));
     await expectCorrectionsRead(`\uFEFF${saved.join("\r\n")}\r\n`, corrections);
+  });
+
+  it("keeps the accents of every row once a French Excel saved it with an accent typed", async () => {
+    const accented = { ...OFFER, fournisseur: "Société Métaux", unite: "pièce" };
+    const { text } = await correctionsOf([{ ...accented, reference: "TÉ-28" }, { ...accented, reference: "TÉ-35", unite: "" }]);
+    // Excel reads a file without the UTF-8 mark as Windows-1252, and saves a CSV in Windows-1252.
+    const opened = new TextDecoder(text.startsWith("\uFEFF") ? "utf-8" : "windows-1252").decode(new TextEncoder().encode(text));
+    const typed = opened.trimEnd().split("\n");
+    typed[2] = typed[2]!.split(";").with(COLUMNS.indexOf("raw_unit"), "m²").join(";");
+    const { rows } = readInBrowser(Buffer.from(typed.join("\r\n"), "latin1"));
+    expect(rows.map((row) => [row.raw_supplier, row.raw_reference, row.raw_unit])).toEqual([
+      ["Société Métaux", "TÉ-28", "pièce"], ["Société Métaux", "TÉ-35", "m²"],
+    ]);
   });
 
   it("keeps its header under a title, beside an added column, with only what an import needs", async () => {
