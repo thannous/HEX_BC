@@ -534,6 +534,29 @@ describe("affaires server (list + counters)", () => {
     expect(result.hasNextPage).toBe(true);
     expect(result.nextCursor).toBeTruthy();
   });
+  it.each(["asc", "desc"] as const)("finds the exact predecessor of a direct link with tied names (%s)", async (dir) => {
+    const context = createContext();
+    vi.mocked(getAuthenticatedContext).mockResolvedValue(context as never);
+    const rows = Array.from({ length: 61 }, (_, i) => buildAffaireRow(i + 1, { project_name: "Atelier" }));
+    if (dir === "desc") rows.reverse();
+    context.supabase.rpc.mockImplementation(async (fn: string, args: Record<string, unknown>) => {
+      if (fn !== "list_affaires_page") return { data: [], error: null };
+      expect(args).toMatchObject({ p_tenant_id: TENANT_ID, p_owner_user_id: USER_ID, p_search: "Atelier",
+        p_favorites_only: true, p_sort_by: "name", p_cursor_name: "Atelier" });
+      const ordered = args.p_sort_dir === dir ? rows : [...rows].reverse();
+      const start = ordered.findIndex(row => row.project_id === args.p_cursor_project_id) + 1;
+      return { data: ordered.slice(start, start + 21), error: null };
+    });
+    const cursor = (index: number) => Buffer.from(JSON.stringify({ sort: "name", value: "Atelier", projectId: rows[index].project_id })).toString("base64url");
+    const query = { sort: "name" as const, dir, q: "Atelier", favorites: true };
+    const third = await fetchAffairePageData({ ...query, cursor: cursor(39) });
+    expect(third.list.previousCursor).toBe(cursor(19));
+    const second = await fetchAffairePageData({ ...query, cursor: third.list.previousCursor });
+    expect(second.list.items.map(item => item.projectId)).toEqual(rows.slice(20, 40).map(row => row.project_id));
+    expect(second.list.previousCursor).toBeNull();
+    expect(second.list.nextCursor).toBe(cursor(39));
+  });
+
   it("passes name and amount cursors to the matching server sort", async () => {
     const row = buildAffaireRow(1);
     const context = createContext({

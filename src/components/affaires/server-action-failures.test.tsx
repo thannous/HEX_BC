@@ -8,7 +8,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => router, usePathname: () => "/dashboard/affaires", useSearchParams: () => new URLSearchParams(),
+  useRouter: () => router, usePathname: () => "/dashboard/affaires", useSearchParams: () => new URLSearchParams(location.search),
 }));
 vi.mock("@/components/navigation/NavigationFeedback", () => ({
   NavigationLink: ({ href, children }: React.ComponentProps<"a">) => <a href={href}>{children}</a>,
@@ -133,6 +133,18 @@ describe("a favourite", () => {
     list: { items: [item], pageSize: 20, nextCursor: null, hasNextPage: false },
     counters: { totalCount: 1, filteredCount: 1, statusCounts: { draft: 1, sent: 0, accepted: 0, archived: 0 } },
   } as unknown as AffairePageDataResult;
+
+  it("returns to the exact preceding filtered page when a link supplies only a cursor", async () => {
+    history.replaceState(null, "", "?q=tube&cursor=direct");
+    try {
+      render(<AffairesPageClient initialData={{ ...data, list: { ...data.list, previousCursor: "prior" } }} initialQ="tube" initialStatuses={[]} initialFavoritesOnly={false} initialManager="all"
+        initialCursor="direct" initialSize={20} initialSort="updatedAt" initialDir="desc" />);
+      fireEvent.click(screen.getByRole("button", { name: "Précédent" }));
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/dashboard/affaires?q=tube&cursor=prior", { scroll: false }));
+    } finally {
+      history.replaceState(null, "", "/");
+    }
+  });
 
   it("goes back to what it was, and says so in the screen's own sentence", async () => {
     actions.favorite.mockRejectedValue(masked());
