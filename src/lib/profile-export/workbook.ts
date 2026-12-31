@@ -18,7 +18,7 @@ export type Sheet = {
 };
 
 export async function rows<T>(read: () => CompleteRowsQuery<T, unknown>): Promise<T[]> {
-  const result = await readAllRows(read);
+  const result = await readAllRows(read, { pageSize: 1000 });
   if (result.error || !result.data) throw new Error("Lecture incomplète.");
   return result.data;
 }

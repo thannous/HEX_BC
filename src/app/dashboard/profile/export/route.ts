@@ -1,10 +1,9 @@
 import { z } from "zod";
 
-import { ROLES } from "@/lib/auth/role-policy";
-import { getFreshAuthenticatedTenantContext } from "@/lib/auth/tenant-context";
 import { ApiError, badRequest, forbidden, notFound } from "@/lib/http/api-error";
-import { isJsonContentType, parseJsonBody } from "@/lib/http/request";
+import { parseJsonBody } from "@/lib/http/request";
 import { runInRouteRequestScope } from "@/lib/http/route-request-scope";
+import { assertOwnRequest, ownerContext, ownerShape, privateHeaders as headers } from "@/lib/profile-export/owner-request";
 import { archive, planExport, previewWorkbook } from "@/lib/profile-export/plan";
 import { availableSections, optionIds, sectionIds } from "@/lib/profile-export/selection";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -12,7 +11,7 @@ import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
 export const runtime = "nodejs";
 
 const schema = z.strictObject({
-  userId: z.uuid(), tenantId: z.uuid(), role: z.enum(ROLES),
+  ...ownerShape,
   mode: z.enum(["inventory", "preview", "archive"]),
   items: z.array(z.enum(sectionIds)).min(1).max(sectionIds.length),
   extras: z.array(z.enum(optionIds)).max(optionIds.length),
@@ -20,12 +19,8 @@ const schema = z.strictObject({
   file: z.string().min(1).max(200).optional(),
 });
 
-const headers = { "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" };
-
 async function respond(request: Request) {
-  if (!isJsonContentType(request) || request.headers.get("sec-fetch-site") === "cross-site") {
-    throw badRequest("Requête d’export invalide.");
-  }
+  assertOwnRequest(request);
   const parsed = schema.safeParse(await parseJsonBody(request, badRequest));
   if (!parsed.success) throw badRequest("Sélection d’export invalide.");
   const input = parsed.data;
@@ -34,10 +29,7 @@ async function respond(request: Request) {
     (input.quoteId && !input.items.includes("quotes")) || (input.mode === "preview") !== Boolean(input.file)) {
     throw badRequest("Sélection d’export incohérente.");
   }
-  const ctx = await getFreshAuthenticatedTenantContext();
-  if (ctx.tenantId !== input.tenantId || ctx.userId !== input.userId || ctx.tenantRole !== input.role) {
-    throw forbidden("Votre profil a changé.");
-  }
+  const ctx = await ownerContext(input);
   const takeoff = input.items.includes("outlines") && await isTakeoffEnabled(ctx.tenantId, { supabase: ctx.supabase });
   const allowed = availableSections(ctx.tenantRole, takeoff);
   if (!input.items.every(key => allowed.includes(key))) throw forbidden("Rubrique indisponible.");

@@ -35,6 +35,7 @@ import {
   type OrderItemRow,
   type PurchaseOrderListRow,
 } from "./_components/orders-model";
+import { downloadBlob } from "@/lib/browser-download";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 
 type OrdersPageResponse = {
@@ -258,14 +259,7 @@ function OrdersDirectory({ initialPage, readId, namingEnabled, directoryScope }:
         const blob = await response.blob();
         const filenameBase = order.reference?.trim() ? order.reference.trim() : "bon_de_commande";
         const safeName = filenameBase.replace(/[\\/:*?"<>|]+/g, "-");
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = `${safeName}.zip`;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        URL.revokeObjectURL(url);
+        downloadBlob(blob, `${safeName}.zip`);
       } catch (error) {
         console.error(error);
         toast.error({ title: "Téléchargement impossible.", description: `Le ZIP du bon ${order.reference} n'a pas pu être généré.` });

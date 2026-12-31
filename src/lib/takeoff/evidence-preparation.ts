@@ -8,7 +8,7 @@ import type {
   TakeoffLineEvidencePanelResponse,
   TakeoffLineEvidenceStatus,
 } from "@/lib/takeoff/types";
-import { isRecord, asFiniteNumber } from "@/lib/value-guards";
+import { isRecord, asFiniteNumber, toStringOrNull } from "@/lib/value-guards";
 
 export type SupplierPriceEvidenceRow = {
   id: string;
@@ -62,9 +62,6 @@ type DesiredEvidenceSpec = Omit<
 >;
 
 const ACTIVE_EVIDENCE_INVALIDATION_REASON = "snapshot_replaced";
-function asNullableString(value: unknown) {
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
-}
 
 function asRequiredString(row: Record<string, unknown>, key: string) {
   const value = row[key];
@@ -111,8 +108,8 @@ export function normalizeProofRow(value: unknown): ProofRow {
     label: asRequiredString(row, "label"),
     source_label: asRequiredString(row, "source_label"),
     confidence_score: asFiniteNumber(row.confidence_score),
-    note: asNullableString(row.note),
-    invalidated_at: asNullableString(row.invalidated_at),
+    note: toStringOrNull(row.note),
+    invalidated_at: toStringOrNull(row.invalidated_at),
   };
 }
 
@@ -121,8 +118,8 @@ export function normalizeSyncRow(value: unknown): SyncRow {
   return {
     ...normalizeProofRow(row),
     fingerprint: asRequiredString(row, "fingerprint"),
-    source_record_table: asNullableString(row.source_record_table),
-    source_record_id: asNullableString(row.source_record_id),
+    source_record_table: toStringOrNull(row.source_record_table),
+    source_record_id: toStringOrNull(row.source_record_id),
   };
 }
 
@@ -134,13 +131,13 @@ export function normalizeEvidenceRow(value: unknown): EvidenceRow {
     project_id: asRequiredString(row, "project_id"),
     version_id: asRequiredString(row, "version_id"),
     takeoff_job_id: asRequiredString(row, "takeoff_job_id"),
-    source_file_name: asNullableString(row.source_file_name),
+    source_file_name: toStringOrNull(row.source_file_name),
     source_page: asFiniteNumber(row.source_page),
     payload: asJsonObject(row.payload),
-    author_user_id: asNullableString(row.author_user_id),
-    invalidated_by: asNullableString(row.invalidated_by),
-    invalidation_reason: asNullableString(row.invalidation_reason),
-    supersedes_evidence_id: asNullableString(row.supersedes_evidence_id),
+    author_user_id: toStringOrNull(row.author_user_id),
+    invalidated_by: toStringOrNull(row.invalidated_by),
+    invalidation_reason: toStringOrNull(row.invalidation_reason),
+    supersedes_evidence_id: toStringOrNull(row.supersedes_evidence_id),
   };
 }
 

@@ -1,4 +1,4 @@
-import { readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
+import { estimateVersionItems, readLoadedEstimateOutline, type EstimateOutlineCheck } from "@/lib/estimates/read-all-items-server";
 import { readAllRows } from "@/lib/supabase/read-all";
 
 import { requireAffaireAccess, type AffaireAccessProject } from "@/lib/affaires/access-server";
@@ -64,9 +64,8 @@ export async function fetchAffaireRegisterScopeOptions(input: {
   }, input.check) : null;
   // Evaluate the caller’s item policy once per page, including when a large
   // import has outgrown the planner’s statistics. readAllRows appends the id tie-breaker.
-  const { data, error } = outline ? { data: outline, error: null } : await readAllRows(() => context.supabase
-    .rpc("read_estimate_version_items", { p_tenant_id: context.tenantId, p_version_id: versionId },
-      { count: "exact", get: true })
+  const { data, error } = outline ? { data: outline, error: null } : await readAllRows(() =>
+    estimateVersionItems({ supabase: context.supabase, tenantId: context.tenantId, versionId })
     .select("id, title, item_type, parent_id, position")
     .in("item_type", ["section", "line"])
     .order("position", { ascending: true }), { concurrency: 4 });

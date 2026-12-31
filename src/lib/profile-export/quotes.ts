@@ -6,6 +6,7 @@ import { assertEstimateVersionUnchanged } from "@/lib/estimates/read-all-items-s
 import { formatEstimateReference } from "@/lib/estimates/reference";
 import { estimateStatusLabel } from "@/lib/estimates/status";
 import { conflict } from "@/lib/http/api-error";
+import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import type { Selection } from "./selection";
 import { excel, price, rows, type Context, type Output, type Sheet } from "./workbook";
@@ -120,16 +121,13 @@ export async function estimateFiles(ctx: Context, { items, quoteId }: Selection,
   }
   if (items.includes("summary")) {
     files.push(excel("Devis/Recapitulatif", "Une version courante par affaire, totaux par devise", async () => {
-      const current: Version[] = [];
-      for (const v of data.current) {
-        if (v.status === "draft" && !totals.has(v.id)) {
-          const prepared = await prepareEstimateVersionExport(v.id);
-          await check(v);
-          totals.set(v.id, prepared.totals);
-        }
-        current.push({ ...v, ...totals.get(v.id) });
-      }
-      return summary(ctx, { ...data, current });
+      const drafts = data.current.filter(v => v.status === "draft" && !totals.has(v.id));
+      await mapWithConcurrency(drafts, 4, async v => {
+        const prepared = await prepareEstimateVersionExport(v.id);
+        await check(v);
+        totals.set(v.id, prepared.totals);
+      });
+      return summary(ctx, { ...data, current: data.current.map(v => ({ ...v, ...totals.get(v.id) })) });
     }));
   }
   return { files, quotes };

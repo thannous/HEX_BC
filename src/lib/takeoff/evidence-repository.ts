@@ -1,6 +1,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { resolveEmbeddedOne } from "@/lib/supabase/embedded";
 import { readAllRowsInChunks } from "@/lib/supabase/read-all";
 import { mapSupabaseError } from "@/lib/http/api-response";
 import { TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
@@ -13,15 +14,11 @@ import {
   type SupplierPriceEvidenceRow,
   type TakeoffLineEvidenceSyncPlan,
 } from "@/lib/takeoff/evidence-preparation";
-import { isRecord } from "@/lib/value-guards";
+import { toStringOrNull } from "@/lib/value-guards";
 import type { Database } from "@/types/database";
 
 export type EvidenceSupabaseClient = SupabaseClient<Database>;
 type EvidenceStoredInsert = Database["public"]["Tables"]["estimate_line_evidences"]["Insert"];
-
-function asNullableString(value: unknown) {
-  return typeof value === "string" && value.trim().length > 0 ? value : null;
-}
 
 export async function listSupplierPriceEvidenceRows(input: {
   supabase: EvidenceSupabaseClient;
@@ -49,28 +46,17 @@ export async function listSupplierPriceEvidenceRows(input: {
     );
   }
 
-  const rows = Array.isArray(data) ? data : [];
-  const normalizedRows = rows
-    .filter((row) => isRecord(row))
-    .map((row) => {
-      const joinedValue = row.supplier_catalog_items;
-      const joinedItem = Array.isArray(joinedValue)
-        ? joinedValue.find((value) => isRecord(value)) ?? null
-        : isRecord(joinedValue)
-          ? joinedValue
-          : null;
-
-      return {
-        id: String(row.id),
-        supplier_sku: asNullableString(joinedItem?.supplier_sku ?? row.supplier_sku),
-        unit: String(row.unit ?? ""),
-        unit_price_cents: Number(row.unit_price_cents ?? 0),
-        currency: String(row.currency ?? "EUR"),
-        valid_from: String(row.valid_from ?? ""),
-        valid_to: asNullableString(row.valid_to),
-        notes: asNullableString(row.notes),
-      };
-    });
+  const normalizedRows = (data ?? [])
+    .map((row) => ({
+      id: String(row.id),
+      supplier_sku: toStringOrNull(resolveEmbeddedOne(row.supplier_catalog_items)?.supplier_sku ?? row.supplier_sku),
+      unit: String(row.unit ?? ""),
+      unit_price_cents: Number(row.unit_price_cents ?? 0),
+      currency: String(row.currency ?? "EUR"),
+      valid_from: String(row.valid_from ?? ""),
+      valid_to: toStringOrNull(row.valid_to),
+      notes: toStringOrNull(row.notes),
+    }));
 
   return new Map(normalizedRows.map((row) => [row.id, row] as const));
 }
@@ -118,7 +104,7 @@ export async function listActiveTakeoffLineEvidenceRows(input: {
     );
   }
 
-  return (Array.isArray(data) ? data : []).map(normalizeSyncRow);
+  return (data ?? []).map(normalizeSyncRow);
 }
 
 export async function applyTakeoffLineEvidenceSyncPlan(input: {
@@ -130,7 +116,7 @@ export async function applyTakeoffLineEvidenceSyncPlan(input: {
   const { invalidateIds, inserts, invalidation } = input.plan;
   const evidenceTable = input.supabase.from("estimate_line_evidences");
 
-  if (invalidateIds.length > 0 && evidenceTable.update) {
+  if (invalidateIds.length > 0) {
     const updateResult = await evidenceTable
       .update(invalidation)
       .eq("tenant_id", input.tenantId)
@@ -148,7 +134,7 @@ export async function applyTakeoffLineEvidenceSyncPlan(input: {
     }
   }
 
-  if (inserts.length > 0 && evidenceTable.insert) {
+  if (inserts.length > 0) {
     const insertResult = await evidenceTable.insert(inserts as EvidenceStoredInsert[]);
 
     if (insertResult.error) {
@@ -211,7 +197,7 @@ export async function listTakeoffLineEvidenceRows(input: EvidenceListInput) {
     );
   }
 
-  const rows = Array.isArray(data) ? data : [];
+  const rows = data ?? [];
   return input.includeHistory ? rows.map(normalizeEvidenceRow) : rows.map(normalizeProofRow);
 }
 
@@ -239,8 +225,7 @@ export async function listEvidenceAuthorNames(input: {
       );
     }
 
-    const normalized = (Array.isArray(data) ? data : [])
-      .filter((row) => isRecord(row))
+    const normalized = (data ?? [])
       .map((row) => [String(row.id), String(row.full_name ?? "")] as const);
 
     authorNameById = new Map(normalized);

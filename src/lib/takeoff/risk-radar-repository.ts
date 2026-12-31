@@ -2,8 +2,10 @@ import "server-only";
 
 import { IN_FILTER_CHUNK_SIZE, selectInChunks } from "@/lib/supabase/in-chunks";
 import { readAllRows, readAllRowsInChunks } from "@/lib/supabase/read-all";
+import { estimateVersionItems } from "@/lib/estimates/read-all-items-server";
 import { getStalePriceDaysForTenant } from "@/lib/feature-flags";
 import { mapSupabaseError, unprocessableEntity, type SupabaseErrorLike } from "@/lib/http/api-response";
+import { mapWithConcurrency } from "@/lib/map-with-concurrency";
 import { TakeoffError, TakeoffErrorCode, toTakeoffError } from "@/lib/takeoff/errors";
 import type { AuthenticatedTakeoffContext } from "@/lib/takeoff/job-read-server";
 import type { TakeoffRiskAlert } from "@/lib/takeoff/types";
@@ -77,11 +79,8 @@ export async function listEstimateRiskItems(input: {
   tenantId: string;
   versionId: string;
 }) {
-  // One access check per statement, not one per item: supabase/migrations/20261024130000_read_estimate_version_items.sql.
   // PostgREST orders a function's rows by the selected columns only: position and created_at are selected for the order.
-  const { data, error } = await readAllRows(() => input.supabase
-    .rpc("read_estimate_version_items",
-      { p_tenant_id: input.tenantId, p_version_id: input.versionId }, { count: "exact", get: true })
+  const { data, error } = await readAllRows(() => estimateVersionItems(input)
     .select(`${ESTIMATE_RISK_ITEMS_SELECT}, position, created_at`)
     .order("position", { ascending: true })
     .order("created_at", { ascending: true })
@@ -357,24 +356,6 @@ const RISK_ALERT_INSERT_CHUNK_SIZE = 500;
 const RISK_ALERT_UPDATE_CONCURRENCY = 4;
 const RISK_ALERT_REFRESH_CONCURRENCY = 4;
 const RISK_ALERT_WRITE_CONCURRENCY = 8;
-
-/** Runs `run` on every item, at most `limit` at a time, and keeps the results in item order. */
-async function mapWithConcurrency<Item, Result>(
-  items: readonly Item[],
-  limit: number,
-  run: (item: Item) => PromiseLike<Result>,
-): Promise<Result[]> {
-  const results = new Array<Result>(items.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      results[index] = await run(items[index]);
-    }
-  }));
-  return results;
-}
 
 /** Share a pool bound across rewrites, refreshes, inserts and deactivation. */
 function limitRiskAlertWrites() {

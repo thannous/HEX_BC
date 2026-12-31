@@ -1,9 +1,8 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { Document, Image as PdfImage, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 
+import { builtInLogo } from "@/lib/purchase-orders/logo-server";
 import { companyLines, priceUnitNote } from "@/lib/purchase-orders/template-display";
 import type { OrderTemplate } from "./templates";
 import { COMPANY_INFO } from "@/lib/company-info";
@@ -147,7 +146,7 @@ export function PurchaseOrderPdf({ order }: Readonly<{ order: PurchaseOrderPdfDa
         <View style={styles.header}>
           {company ? <View style={{ width: "55%" }}>
             {company.logo
-              ? <PdfImage src={company.logo === "hydro-v1" ? () => readFile(path.join(process.cwd(), "public", "order-hydro-v1.jpg")) : company.logo}
+              ? <PdfImage src={company.logo === "hydro-v1" ? builtInLogo : company.logo}
                   style={{ width: 120, height: 54, objectFit: "contain" }} />
               : <Text style={[styles.company, { color: ink }]}>{company.name}</Text>}
             <Text>{company.address}</Text><Text>{company.phone}</Text>

@@ -1,7 +1,5 @@
 import "server-only";
 
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import sharp from "sharp";
 
 import type { AuthenticatedTenantContext } from "@/lib/auth/tenant-context";
@@ -11,6 +9,7 @@ import { CLIENT_MAIL_DOCUMENT_TYPES, renderClientMail, SAMPLE_CLIENT_MAIL_FACTS,
 import { DEFAULT_CONSULTATION_TEMPLATE, renderConsultationMessage, type ConsultationTemplate } from "@/lib/material-requests/consultation-template";
 import { templateOfRecord, type ConsultationTemplates } from "@/lib/material-requests/consultation-template-contracts";
 import { readConsultationTemplates } from "@/lib/material-requests/consultation-templates-server";
+import { companyLogoBytes } from "@/lib/purchase-orders/logo-server";
 import { readBank, type OrderBank } from "@/lib/purchase-orders/templates";
 import type { Entry } from "./contents";
 
@@ -97,11 +96,8 @@ function orders(bank: OrderBank): Entry[] {
 
 // Decode only a saved, bounded raster. Never resolve a user-provided URL or path.
 export async function picture(value: string): Promise<Entry["logo"]> {
-  const builtin = value === "hydro-v1";
-  const match = /^data:image\/(?:png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
-  if (!builtin && !match) return;
-  const bytes = builtin ? await readFile(path.join(process.cwd(), "public", "order-hydro-v1.jpg"))
-    : Buffer.from(match![1], "base64");
+  if (value !== "hydro-v1" && !/^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2}$/.test(value)) return;
+  const bytes = await companyLogoBytes(value);
   if (bytes.readUInt16BE(0) !== 0xffd8 && bytes.readUInt32BE(0) !== 0x89504e47) throw new Error("Logo illisible.");
   const { data, info } = await sharp(bytes, { limitInputPixels: 25000000 }).rotate()
     .resize(800, 360, { fit: "inside", withoutEnlargement: true }).png().toBuffer({ resolveWithObject: true });

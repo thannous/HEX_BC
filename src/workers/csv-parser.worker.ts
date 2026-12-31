@@ -1,36 +1,8 @@
 import { resolveHeaderRowIndex } from "../lib/imports/header-row";
+import type { ParsedImportRow, ParseWorkerRequest, ParseWorkerResponse } from "../lib/imports/parse-worker-messages";
 import {
   countSeparators, decodeTextFile, OpenQuoteError, rowsPastHeadings, shiftedRows, splitDelimited, titledColumns, type PastHeadings,
-  type TextFileEncoding,
 } from "../lib/text/delimited";
-
-type ParsedImportScalar = string | number | boolean | null;
-type ParsedImportRow = Record<string, ParsedImportScalar>;
-
-type ParseWorkerRequest = {
-  requestId: string;
-  buffer: ArrayBuffer;
-  headerRowNumber?: number | null;
-};
-
-type ParseWorkerSuccessResponse = {
-  requestId: string;
-  ok: true;
-  rows: ParsedImportRow[];
-  rowLineNumbers?: number[];
-  pastHeadings: PastHeadings;
-  detectedEncoding: TextFileEncoding;
-};
-
-type ParseWorkerErrorResponse = {
-  requestId: string;
-  ok: false;
-  error: string;
-  /** The row whose quote is never closed: no other reader would read the file better. */
-  openQuoteRow?: number;
-};
-
-type ParseWorkerResponse = ParseWorkerSuccessResponse | ParseWorkerErrorResponse;
 
 const CANDIDATE_DELIMITERS = [",", ";", "\t", "|"];
 
@@ -82,27 +54,23 @@ function toImportRows(
 
     const row: ParsedImportRow = {};
     const maxLength = Math.max(headers.length, sourceRow.length);
-    let hasValues = false;
 
     for (let cellIndex = 0; cellIndex < maxLength; cellIndex += 1) {
       const key = headers[cellIndex] ?? `col_${cellIndex + 1}`;
-      const trimmed = (sourceRow[cellIndex] ?? "").trim();
-      row[key] = trimmed;
-      if (trimmed.length > 0) hasValues = true;
+      row[key] = (sourceRow[cellIndex] ?? "").trim();
     }
-
-    if (!hasValues) continue;
 
     rows.push(row);
     rowLineNumbers.push(rowIndex + 1);
   }
 
+  const past = rowsPastHeadings(matrix, headerIndex);
   return {
     rows,
     rowLineNumbers,
     pastHeadings: {
-      lines: [...rowsPastHeadings(matrix, headerIndex)].map((index) => index + 1),
-      shiftedLines: [...shiftedRows(matrix, headerIndex)].map((index) => index + 1),
+      lines: [...past].map((index) => index + 1),
+      shiftedLines: [...shiftedRows(matrix, headerIndex, past)].map((index) => index + 1),
       firstColumn: titledColumns(matrix[headerIndex]) + 1,
     },
   };

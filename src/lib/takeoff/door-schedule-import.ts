@@ -4,8 +4,9 @@
  * Nothing is sent to the server. A file is untrusted: its size, its sheets, its rows and its columns are bounded before
  * any cell is read, and a table that goes past a bound is refused rather than read in part.
  */
-import { neutralizeCsvFormulaCell } from "@/lib/csv-security";
+import { csvTextCell } from "@/lib/csv-security";
 import { workbookColumnLetter } from "@/lib/material-requests/workbook-mapping";
+import { decodeTextFile } from "@/lib/text/delimited";
 import { foldWords } from "@/lib/text/fold";
 
 import { itemTemplateCsvSeparator, parseItemTemplateCsv } from "./item-template-file-read";
@@ -367,18 +368,6 @@ export function doorTableMatrix(text: string, maxRows = DOOR_TABLE_MAX_ROWS): { 
   return truncatedColumns ? { refusal: REFUSALS.columns } : { matrix: rows };
 }
 
-/** A text file's characters: UTF-16 by its BOM (Excel's « Texte Unicode »), UTF-8, else Windows-1252 as a French Excel. */
-function decodedText(bytes: ArrayBuffer) {
-  const head = new Uint8Array(bytes, 0, Math.min(2, bytes.byteLength));
-  if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
-  if (head[0] === 0xfe && head[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
-  try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder("windows-1252").decode(bytes);
-  }
-}
-
 /**
  * The bytes a ZIP archive (an .xlsx) inflates to, as its central directory declares them; null when the directory
  * cannot be read or declares ZIP64 sizes, which no workbook of a few megabytes needs.
@@ -532,7 +521,7 @@ export async function readDoorTableFile(file: Pick<File, "name" | "size" | "arra
   const bytes = await file.arrayBuffer();
   if (bytes.byteLength > DOOR_TABLE_FILE_MAX_BYTES) return { refusal: REFUSALS.heavy };
   if (TEXT_EXTENSIONS.has(extension)) {
-    const text = doorTableMatrix(decodedText(bytes));
+    const text = doorTableMatrix(decodeTextFile(bytes).text);
     if ("refusal" in text) return text;
     if (!filled(text.matrix)) return { refusal: REFUSALS.empty };
     const data = { matrix: text.matrix, firstRow: 1, firstColumn: 0 };
@@ -809,13 +798,6 @@ export function reconcileDoorSchedule(openings: readonly PlanOpening[], schedule
   };
 }
 
-/** A cell of the exported CSV: a text that a spreadsheet would run as a formula is kept inert. */
-function csvCell(value: string | number) {
-  if (typeof value === "number") return String(value);
-  const safe = neutralizeCsvFormulaCell(value);
-  return /[";\r\n]/.test(safe) ? `"${safe.replaceAll("\"", "\"\"")}"` : safe;
-}
-
 /** The reconciliation as a CSV a French Excel opens as is: semicolons, UTF-8 with its mark, one table per block. */
 export function doorReconciliationCsv(result: DoorScheduleReconciliation, source: string): string {
   const lost = [...result.rejected.schedule.map((issue) => ["Nomenclature", issue] as const),
@@ -836,5 +818,7 @@ export function doorReconciliationCsv(result: DoorScheduleReconciliation, source
     ...(lost.length ? [[], ["Tableau", "Origine", "Ligne", "Repère ou ensemble", "Motif"],
       ...lost.map(([table, issue]) => [table, issue.where ?? "", issue.row || "", issue.key ?? "", issue.message])] : []),
   ];
-  return `﻿${rows.map((cells) => cells.map(csvCell).join(";")).join("\r\n")}\r\n`;
+  const line = (cells: (string | number)[]) =>
+    cells.map((cell) => typeof cell === "number" ? String(cell) : csvTextCell(cell)).join(";");
+  return `﻿${rows.map(line).join("\r\n")}\r\n`;
 }

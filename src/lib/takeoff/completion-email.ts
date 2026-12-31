@@ -1,12 +1,15 @@
 import "server-only";
 
-import { Resend, type CreateEmailOptions, type ErrorResponse } from "resend";
+import type { CreateEmailOptions } from "resend";
 
 import { canonicalJsonHash } from "@/lib/email/estimate-email-hash";
 import {
   areNoticeEmailsEnabled, countGivenUp, emptyNoticeEmailDrain, isNoticeEmailConfigured, NOTICE_STALE_AFTER_MS,
   readNoticeEmailConfiguration, type NoticeEmailDrain,
 } from "@/lib/email/notice-email";
+import {
+  isRefusedByProvider, NOTICE_IDEMPOTENCY_WINDOW_MS, NOTICE_SEND_TIMEOUT_MS, sendNoticeEmail, type SendNoticeEmail,
+} from "@/lib/email/notice-email-send";
 import { isOneMailbox, routeOutgoingEmail } from "@/lib/email/outgoing-routing";
 import { createServiceRoleClient } from "@/lib/supabase/service-role";
 import { isTakeoffEnabled } from "@/lib/takeoff/feature-flags";
@@ -37,19 +40,13 @@ type DeliveryIO = {
   /** The request a notice of a launch request tells the end of (final once closed): read for its counts. */
   requestEnd?: () => Promise<CompletionRequestEnd | null>;
   settle: (result: Settlement) => Promise<void>;
-  send: (message: CreateEmailOptions, key: string) => Promise<{
-    data: { id: string } | null;
-    error: Pick<ErrorResponse, "name" | "statusCode"> | null;
-  }>;
+  send: SendNoticeEmail;
 };
 
 const RETRY_DELAYS_SECONDS = [30, 120, 600, 1_800, 3_600] as const;
 const MAX_ATTEMPTS = 8;
-// Resend retains the key for 24 hours. Leave time for clock skew and transport.
-const IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1_000;
-const SEND_TIMEOUT_MS = 15_000;
 // A call starts only if it can end, timeout included, before the lease and the window do.
-const DISPATCH_MARGIN_MS = SEND_TIMEOUT_MS + 5_000;
+const DISPATCH_MARGIN_MS = NOTICE_SEND_TIMEOUT_MS + 5_000;
 // A sender that stops before the call gives its attempt back and lets the next claim come soon.
 const GIVEN_BACK_DELAY_MS = 30_000;
 
@@ -106,7 +103,7 @@ export async function deliverTakeoffCompletionEmail(
     return result;
   };
   const alreadyAttempted = claim.first_send_at !== null;
-  if (claim.first_send_at && now.getTime() - Date.parse(claim.first_send_at) >= IDEMPOTENCY_WINDOW_MS) {
+  if (claim.first_send_at && now.getTime() - Date.parse(claim.first_send_at) >= NOTICE_IDEMPOTENCY_WINDOW_MS) {
     return settle({ delivery_state: "unknown", last_delivery_code: "IDEMPOTENCY_WINDOW_EXPIRED" });
   }
   if (!claim.recipient_email || !isOneMailbox(claim.recipient_email)) {
@@ -181,7 +178,7 @@ export async function deliverTakeoffCompletionEmail(
     return settle(alreadyAttempted ? retry : {
       ...retry, first_send_at: null, routing_mode: null, effective_email: null, payload_hash: null,
     });
-  } else if (response.error?.statusCode && [400, 401, 403, 404, 422].includes(response.error.statusCode)) {
+  } else if (isRefusedByProvider(response.error)) {
     return settle({
       delivery_state: alreadyAttempted ? "unknown" : "failed", last_delivery_code: "PROVIDER_REJECTED",
     });
@@ -272,10 +269,7 @@ async function sendDueCompletionEmails(options: { id?: string; limit?: number },
           .gt("lease_expires_at", new Date().toISOString());
         if (error) throw new Error("Impossible d’enregistrer la livraison du courriel de métré.");
       },
-      send: (message, key) => new Resend(process.env.RESEND_API_KEY?.trim()).emails.send(message, {
-        idempotencyKey: key,
-        signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
-      }),
+      send: sendNoticeEmail,
     }, process.env, new Date(), Date.now);
 
     let end: Pick<Settlement, "delivery_state" | "last_delivery_code"> | null = outcome;

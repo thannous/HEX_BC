@@ -64,8 +64,8 @@ export type TabularPdfReviewPayload = {
 
 const CLIENT_PARSE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
-/** A file the browser read without any line: the server reads it again and decides (N13). Its own parser reads some
- * CSV files the browser's does not, such as carriage-return line ends; a file it finds empty is refused with the reason. */
+/** A file the browser read without any line: the server reads it again and decides (N13). A file it finds empty is
+ * refused with the reason. */
 const NO_ROW_READ = "No row read in the browser";
 
 /**
@@ -232,16 +232,7 @@ async function fetchImportsList(): Promise<ImportListItem[]> {
   return normalizeImportList(payload);
 }
 
-async function extractCreatedImportId(response: Response): Promise<string | null> {
-  if (response.status === 204) return null;
-
-  let payload: unknown;
-  try {
-    payload = await response.json();
-  } catch {
-    return null;
-  }
-
+function createdImportId(payload: unknown): string | null {
   const pickId = (value: unknown): string | null => {
     if (!value || typeof value !== "object") return null;
     const record = value as Record<string, unknown>;
@@ -269,6 +260,16 @@ async function extractCreatedImportId(response: Response): Promise<string | null
     pickId(record) ??
     null
   );
+}
+
+async function extractCreatedImportId(response: Response): Promise<string | null> {
+  if (response.status === 204) return null;
+
+  try {
+    return createdImportId(await response.json());
+  } catch {
+    return null;
+  }
 }
 
 /** The rows of a DPGF whose quantity or price may stand in another column, said on every step that follows the upload. */
@@ -451,21 +452,7 @@ async function postServerFallback(
         if (xhr.status >= 200 && xhr.status < 300) {
           onProgress(100);
           try {
-            const payload = JSON.parse(xhr.responseText) as unknown;
-            // Mimic extractCreatedImportId inline
-            const pickId = (value: unknown): string | null => {
-              if (!value || typeof value !== "object") return null;
-              const record = value as Record<string, unknown>;
-              return coerceString(record.id) ?? coerceString(record.import_id) ?? coerceString(record.uuid) ?? null;
-            };
-            if (Array.isArray(payload)) {
-              resolve(pickId(payload[0] ?? null));
-            } else if (payload && typeof payload === "object") {
-              const record = payload as Record<string, unknown>;
-              resolve(pickId(record.data) ?? pickId(record.import) ?? pickId(record.result) ?? pickId(record) ?? null);
-            } else {
-              resolve(null);
-            }
+            resolve(createdImportId(JSON.parse(xhr.responseText)));
           } catch {
             resolve(null);
           }
@@ -538,6 +525,19 @@ export function useImportFlow(options?: UseImportFlowOptions) {
 
   const [lastImportId, setLastImportId] = useState<string | null>(null);
 
+  /** Point at the import just created, or at the latest one of the list when its answer gave no id. */
+  const refreshAfterImport = useCallback(async (importId: string | null) => {
+    if (importId) setLastImportId(importId);
+    try {
+      const nextImports = await fetchImportsList();
+      setImports(nextImports);
+      if (!importId && nextImports.length > 0) setLastImportId(nextImports[0].id);
+      setLoadError(null);
+    } catch (error) {
+      setLoadError(userErrorMessage(error, "Impossible de charger la liste des imports."));
+    }
+  }, []);
+
   const importFile = useCallback(
     async (file: File, options?: ImportFileOptions): Promise<boolean> => {
       setIsSubmitting(true);
@@ -589,21 +589,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
           );
         }
 
-        if (createdImportId) {
-          setLastImportId(createdImportId);
-        }
-
-        try {
-          const nextImports = await fetchImportsList();
-          setImports(nextImports);
-          if (!createdImportId && nextImports.length > 0) {
-            setLastImportId(nextImports[0].id);
-          }
-          setLoadError(null);
-        } catch (refreshError) {
-          setLoadError(userErrorMessage(refreshError, "Impossible de charger la liste des imports."));
-        }
-
+        await refreshAfterImport(createdImportId);
         return true;
       } catch (error) {
         setSubmitError(userErrorMessage(error, "Impossible de lancer l'import."));
@@ -612,7 +598,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         setIsSubmitting(false);
       }
     },
-    [parseFile, projectId]
+    [parseFile, projectId, refreshAfterImport]
   );
 
   const reviewTabularPdfFile = useCallback(async (file: File, sourceDocumentId?: string | null) => {
@@ -671,21 +657,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
           createdImportId = await postReviewedPdfImport({ ...input, projectId });
         }
 
-        if (createdImportId) {
-          setLastImportId(createdImportId);
-        }
-
-        try {
-          const nextImports = await fetchImportsList();
-          setImports(nextImports);
-          if (!createdImportId && nextImports.length > 0) {
-            setLastImportId(nextImports[0].id);
-          }
-          setLoadError(null);
-        } catch (refreshError) {
-          setLoadError(userErrorMessage(refreshError, "Impossible de charger la liste des imports."));
-        }
-
+        await refreshAfterImport(createdImportId);
         return true;
       } catch (error) {
         setSubmitError(userErrorMessage(error, "Impossible de lancer l'import PDF."));
@@ -694,7 +666,7 @@ export function useImportFlow(options?: UseImportFlowOptions) {
         setIsSubmitting(false);
       }
     },
-    [projectId]
+    [projectId, refreshAfterImport]
   );
 
   useEffect(() => {
