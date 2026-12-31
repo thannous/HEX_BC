@@ -8,7 +8,7 @@ export function AffairePrices({ projectId, projectName }: Readonly<{ projectId: 
   return (
     <PricesManager
       header={({ counts, actions }) => (
-        <AffairePageHead projectId={projectId} projectName={projectName} title="Prix fournisseurs"
+        <AffairePageHead projectId={projectId} projectName={projectName} title="Prix fournisseurs de l’entreprise"
           context={counts} actions={actions} />
       )}
     />
