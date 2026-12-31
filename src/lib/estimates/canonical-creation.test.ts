@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("@/lib/feature-flags", () => ({ isFeatureEnabled: async () => false }));
 vi.mock("@/lib/auth/role-policy-server", () => import("@/test/default-role-policy"));
 
 // The HTTP pagination contract is exercised with the real SDK in read-all.test.ts.
@@ -723,6 +724,39 @@ describe("max_section_depth of a version created in an existing affaire (Codex r
 
     expect([twoLevels, oneLevel, deeperAffaire, rootLinesOnly, confirmedImport].map((payload) =>
       [payload.calc_engine_version, payload.max_section_depth])).toEqual([[3, 3], [3, 2], [3, 4], [3, 1], [3, 3]]);
+  });
+
+  it.each([
+    [true, "included", 15750],
+    [false, "included", 15750],
+    [false, "excluded", 17500],
+  ] as const)("prices a saved template (source exists: %s, transport: %s)", async (exists, mode, expected) => {
+    const origin = { selection_id: VERSION_ID, kind: "reference", source_id: IMPORT_ID, transport_mode: mode };
+    const supply = { id: IMPORT_ID, code: "TUBE", name: "Tube", default_fo_provision: 1.4, transport_fo_coefficient: 1.26 };
+    const project = existingProjectStub(POLICY_THREE, 1);
+    const supabase = {
+      from(table: string) {
+        if (table === "estimate_items" || table === "supply_types" || table === "estimate_fo_preferences") {
+          const data = table === "supply_types" ? [supply] : table === "estimate_items" && exists ? [{ fo_price_origin: origin }] : [];
+          return { select() { return this; }, eq() { return this; }, in() { return this; }, data, error: null };
+        }
+        return project.from(table);
+      },
+    };
+    const totals = await vi.importActual<typeof import("./version-totals")>("./version-totals");
+    vi.mocked(calculateEstimateV3SnapshotForItems).mockImplementationOnce(totals.calculateEstimateV3SnapshotForItems);
+    await persistCanonicalEstimate({
+      supabase: supabase as never, tenantId: TENANT_ID, actorUserId: USER_ID,
+      project: { kind: "existing", id: PROJECT_ID },
+      version: { title: "Transport", sale_coefficient_fo: 1.25, sale_coefficient_mo: 1.2 },
+      expectedCalcEngineVersion: 3,
+      source: { kind: "template", items: [templateItem("lot", null, "section"),
+        { ...templateItem("ligne", "lot", "line"), supply_type_id: supply.id, fo_price_origin: origin,
+          unit_price_ht_cents: 10000, k_fo_manual: false, unit_code: "u", line_nature: "supply_only" }] },
+    });
+    const payload = serviceRoleRpc.mock.calls.at(-1)?.[1];
+    expect(payload.p_version_payload.total_ht_cents).toBe(expected);
+    expect(payload.p_items[1]).toMatchObject({ fo_price_origin: origin, line_total_ht_cents: expected });
   });
 
   it("gives a template cloned into an existing affaire the depth of its hierarchy", async () => {

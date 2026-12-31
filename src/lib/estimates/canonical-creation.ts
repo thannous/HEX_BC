@@ -867,9 +867,14 @@ export async function prepareCanonicalEstimateCreation(input: PersistCanonicalEs
   // Ligne sans TVA (modèle) : celle de la version, comme le déclencheur v3 et l'insertion M6.
   let v3Items = sourceResult.items.map((item) =>
     item.item_type === "line" && item.tax_rate_bp == null ? { ...item, tax_rate_bp: versionSettings.tax_rate_bp } : item);
-  const resolveFoPrice = createFoPriceResolver(input.supabase, input.tenantId);
-  await resolveFoPrice.preload(v3Items.filter(item => item.item_type === "line"));
-  v3Items = await Promise.all(v3Items.map(item => item.item_type === "line" ? resolveFoPrice(item) : item));
+  // Template rows come from read_estimate_template_items with a saved price origin and no live
+  // catalogue selection. Like insert_estimate_template_into_version, keep that snapshot even if
+  // the source estimate has since been deleted.
+  if (input.source.kind !== "template") {
+    const resolveFoPrice = createFoPriceResolver(input.supabase, input.tenantId);
+    await resolveFoPrice.preload(v3Items.filter(item => item.item_type === "line"));
+    v3Items = await Promise.all(v3Items.map(item => item.item_type === "line" ? resolveFoPrice(item) : item));
+  }
   // TI-534 : provision FO que le déclencheur donne à chaque ligne créée, selon son type FO.
   const { provisions: foProvisions, error: foProvisionError } = await loadSupplyTypeFoProvisions(
     input.supabase, input.tenantId, v3Items.map((item) => item.supply_type_id), projectUserId);
