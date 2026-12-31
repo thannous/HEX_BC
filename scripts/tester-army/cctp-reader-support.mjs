@@ -108,23 +108,23 @@ export function verifyCctpWorkbookValues(sheets, mode, scenario, items) {
   requireValue(isDeepStrictEqual(items.filter((r) => r.item_type === "section").map((r) => r.id).sort(), [scenario.sectionA, scenario.sectionB].sort()));
   const names = [scenario.designation, "ARMY Protection parties droites CH-A", "ARMY Protection démontable des raccords CH-A", "ARMY Canalisation ECS-B sans calorifuge"];
   if (mode === "standard") {
-    requireValue(isDeepStrictEqual(Object.keys(sheets), ["Devis", "Resume"]) && sheets.Devis.length === 7);
-    const values = [["m", 10, 40, 400, 80, 480], ["m", 4, 20, 80, 16, 96], ["u", 2, 25, 50, 10, 60], ["m", 6, 30, 180, 36, 216]];
+    requireValue(isDeepStrictEqual(Object.keys(sheets), ["Devis", "Resume"]) && sheets.Devis.slice(1).filter((r) => r[0] != null).length === 6);
+    const values = [["ml", 10, "Chiffrée", 20, 40, 400], ["ml", 4, "Chiffrée", 20, 20, 80], ["u", 2, "Chiffrée", 20, 25, 50], ["ml", 6, "Chiffrée", 20, 30, 180]];
     for (const [index, name] of names.entries()) {
       const rows = sheets.Devis.filter((r) => typeof r[1] === "string" && r[1].trim() === name);
       requireValue(rows.length === 1 && isDeepStrictEqual(rows[0].slice(2, 8), values[index]));
     }
-    for (const [name, value] of [["Total HT", 710], ["Total TVA", 142], ["Total TTC", 852], ["Version ID", scenario.versionId]]) {
-      requireValue(isDeepStrictEqual(sheets.Resume.filter((r) => r[0] === name).map((r) => r[1]), [value]));
+    for (const [name, value] of [["Total HT net", 710], [/^TVA 20 % sur 710,00\s+€$/, 142], ["Total TTC", 852], ["Version ID", scenario.versionId]]) {
+      requireValue(isDeepStrictEqual(sheets.Resume.filter((r) => typeof name === "string" ? r[0] === name : name.test(r[0])).map((r) => r[1]), [value]));
     }
   } else {
     requireValue(mode === "dpgf" && isDeepStrictEqual(Object.keys(sheets), ["Données", "Metadata"]) && sheets.Données.length === 7);
     const rows = sheets.Données.slice(1); requireValue(isDeepStrictEqual(rows.map((r) => r[1]).sort(), items.map((r) => r.id).sort()));
     for (const row of rows) { const item = items.find((i) => i.id === row[1]); requireValue(item && row[0] === item.item_type && String(row[2]).trim() === item.title); }
-    const values = [[10, "m", 40, 0.5, 5, 1, 1], [4, "m", 10, 1, 1, 1, 1], [2, "u", 15, 1, 0.5, 1, 1], [6, "m", 20, 1, 1.5, 1, 1]];
+    const values = [[10, "ml", 40, 0.5, 0.5, 1, 100], [4, "ml", 10, 1, 0.25, 1, 100], [2, "u", 15, 1, 0.25, 1, 100], [6, "ml", 20, 1, 0.25, 1, 100]];
     for (const [index, name] of names.entries()) {
       const found = rows.filter((r) => String(r[2]).trim() === name);
-      requireValue(found.length === 1 && isDeepStrictEqual([...found[0].slice(3, 6), ...found[0].slice(7, 11)], values[index]));
+      requireValue(found.length === 1 && isDeepStrictEqual([...found[0].slice(3, 5), found[0][7], ...found[0].slice(9, 13)], values[index]));
     }
   }
 }

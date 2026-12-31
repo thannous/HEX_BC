@@ -60,21 +60,21 @@ const items = [
   { id: scenario.sectionB, item_type: "section", title: "ARMY Réseau ECS-B" },
   { id: randomUUID(), item_type: "line", title: names[3] },
 ].map((item) => ({ ...item, version_id: scenario.versionId }));
-const standardValues = [["m", 10, 40, 400, 80, 480], ["m", 4, 20, 80, 16, 96], ["u", 2, 25, 50, 10, 60], ["m", 6, 30, 180, 36, 216]];
-const dpgfValues = [[10, "m", 40, 0.5, 5, 1, 1], [4, "m", 10, 1, 1, 1, 1], [2, "u", 15, 1, 0.5, 1, 1], [6, "m", 20, 1, 1.5, 1, 1]];
+const standardValues = [["ml", 10, "Chiffrée", 20, 40, 400], ["ml", 4, "Chiffrée", 20, 20, 80], ["u", 2, "Chiffrée", 20, 25, 50], ["ml", 6, "Chiffrée", 20, 30, 180]];
+const dpgfValues = [[10, "ml", 40, 0.5, 0.5, 1, 100], [4, "ml", 10, 1, 0.25, 1, 100], [2, "u", 15, 1, 0.25, 1, 100], [6, "ml", 20, 1, 0.25, 1, 100]];
 const declaredWorkbooks = [
   { mode: "standard", sheets: {
-    Devis: [["Type", "Désignation", "Unité", "Quantité", "PU HT", "Total HT", "TVA", "TTC"], ...items.map((item) => {
+    Devis: [["Poste", "Désignation", "Unité", "Quantité", "Statut", "TVA (%)", "PU HT", "Total HT"], ...items.map((item) => {
       const index = names.indexOf(item.title);
       return index < 0 ? [item.item_type, item.title, null, null, null, null, null, null] : [item.item_type, item.title, ...standardValues[index]];
-    })],
-    Resume: [["Total HT", 710], ["Total TVA", 142], ["Total TTC", 852], ["Version ID", scenario.versionId]],
+    }), [null, "Total HT net", null, null, null, null, null, 710]],
+    Resume: [["Total HT net", 710], ["TVA 20 % sur 710,00 €", 142], ["Total TTC", 852], ["Version ID", scenario.versionId]],
   } },
   { mode: "dpgf", sheets: {
-    Données: [["Type", "ID", "Désignation", "Quantité", "Unité", "PU", "TVA", "Ratio", "Heures", "Coefficient", "Marge"], ...items.map((item) => {
+    Données: [["Type", "AID", "Désignation", "Quantité", "Unité", "Statut", "TVA (%)", "Prix unitaire HT EUR", "Famille FO", "K FO", "h MO / unité", "K MO", "Majoration MO (%)"], ...items.map((item) => {
       const index = names.indexOf(item.title), values = dpgfValues[index];
-      return index < 0 ? [item.item_type, item.id, item.title, null, null, null, null, null, null, null, null] :
-        [item.item_type, item.id, item.title, ...values.slice(0, 3), 20, ...values.slice(3)];
+      return index < 0 ? [item.item_type, item.id, item.title, null, null, null, null, null, null, null, null, null, null] :
+        [item.item_type, item.id, item.title, ...values.slice(0, 2), "Chiffrée", 20, values[2], null, ...values.slice(3)];
     })],
     Metadata: [["Version ID", scenario.versionId]],
   } },
@@ -115,7 +115,7 @@ await check("standard DPGF amounts and all six identities verified", async () =>
     const sheets = await support.inspectCctpWorkbook(vector.bytes, vector.sheets, [], {});
     support.verifyCctpWorkbookValues(sheets, vector.mode, scenario, items);
   }
-  const bad = structuredClone(workbookVectors[0].sheets); bad.Resume.find((r) => r[0] === "Total HT")[1] = 711;
+  const bad = structuredClone(workbookVectors[0].sheets); bad.Resume.find((r) => r[0] === "Total HT net")[1] = 711;
   assert.throws(() => support.verifyCctpWorkbookValues(bad, "standard", scenario, items));
   const ids = structuredClone(workbookVectors[1].sheets); ids.Données[1][1] = randomUUID();
   assert.throws(() => support.verifyCctpWorkbookValues(ids, "dpgf", scenario, items));

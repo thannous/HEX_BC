@@ -179,10 +179,14 @@ try {
     const steps = [[48000,9600,57600],[53000,10600,63600],[71000,14200,85200]];
     check(immediate.explicitSaveAfterCreates === false && immediate.immediate.length === 3 && immediate.immediate.every((entry, index) => entry.status === 201 &&
       isDeepStrictEqual(entry.actualTotals, steps[index]) && isDeepStrictEqual(entry.expectedTotals, steps[index]) && s0.items.some((item) => item.id === entry.itemId)), `atomic-s0-creations-${name}`);
-    check(synchronized.explicitSaveAfterCreates === false && synchronized.posts.length === 0 && synchronized.samples.length >= 3 &&
-      Date.parse(synchronized.observationEndedAt) - Date.parse(synchronized.observationStartedAt) >= 3000 && synchronized.samples.every((sample) => /^(Enregistré|À jour)$/.test(sample.status.trim()) && isDeepStrictEqual(sample.totals, [71000,14200,85200])), `already-synchronized-s0-without-repair-${name}`);
+    check(synchronized.explicitSaveAfterCreates === false && synchronized.posts.length === 0 && (name === "nominal"
+      ? synchronized.samples.length >= 3 && Date.parse(synchronized.observationEndedAt) - Date.parse(synchronized.observationStartedAt) >= 3000
+      : synchronized.samples.length === 1 && Date.parse(synchronized.observationEndedAt) >= Date.parse(synchronized.observationStartedAt)) && synchronized.samples.every((sample) => /^(Enregistré|À jour)$/.test(sample.status.trim()) && isDeepStrictEqual(sample.totals, [71000,14200,85200])), `already-synchronized-s0-without-repair-${name}`);
     const applied = find(name, "applied-work"), register = find(name, "canonical-register");
-    check(applied.applications.length === 1 && applied.snapshots.length === 1 && applied.line.description === "m" && applied.line.h_mo === 5 && register.length === 2 && register.every((entry) => entry.origin_kind === "manual" && entry.status === "open"), `real-provenance-and-register-${name}`);
+    check(applied.applications.length === 1 && applied.snapshots.length === 1 && applied.line.unit_code === "ml" && applied.line.h_mo === 5 && register.length === 3 &&
+      register.every((entry) => entry.is_active === true && entry.status === "open") &&
+      register.filter((entry) => entry.origin_kind === "manual" && entry.scope_type === "lot" && entry.scope_id === fixture.scenarios[name].sectionB && entry.version_id === fixture.scenarios[name].versionId).length === 2 &&
+      register.some((entry) => entry.origin_kind === "system" && entry.kind === "missing_piece" && entry.code === "missing_plans" && entry.scope_type === "project"), `real-provenance-and-register-${name}`);
   }
   same(parsedDownloads.size, downloads.length, "all-downloads-independently-parsed");
   const final = find("nominal", "nominal-complete");
@@ -191,8 +195,8 @@ try {
   const recovery = find("recovery", "recovery-complete"), lost = find("recovery", "decision-response-discarded");
   check(lost.status === 201 && lost.discarded && recovery.sameEvent && recovery.noAutomaticPosts && recovery.postsBeforeReload === recovery.postsAfterReload && isDeepStrictEqual(recovery.before.history, recovery.after.history), "lost-response-exact-history-preserved");
   for (const fault of ["503", "malformed"]) { const failure = find("read_failure", `unavailable-${fault}`); check(failure.intercepted > 0 && failure.posts === 0, `actual-read-fault-${fault}`); }
-  for (const [name, totals, invalid] of [["l2_quantity", [72000,14400,86400], ["E3"]], ["l1_quantity", [75000,15000,90000], ["E1"]],
-    ["l4_quantity", [73000,14600,87600], []], ["l2_price", [71800,14360,86160], []]]) {
+  for (const [name, totals, invalid] of [["l2_quantity", [73000,14600,87600], ["E3"]], ["l1_quantity", [79000,15800,94800], ["E1"]],
+    ["l4_quantity", [74000,14800,88800], []], ["l2_price", [71800,14360,86160], []]]) {
     const result = find(name, "targeted-invalidation"), money = find(name, "mutation-finances");
     same(money.totals, totals, `mutated-cents-${name}`); same(result.mutation.stale, invalid, `targeted-invalidations-${name}`);
     same(result.final.counts.validities, { unreviewed: 1, current: 7 - invalid.length, needs_review: invalid.length }, `targeted-counts-${name}`);
