@@ -17,6 +17,21 @@ export function withAffaireAiCategoryProposal(result: AffaireIntakeClassificatio
   } } };
 }
 
+/**
+ * What the rules start from. They read little: on the bytes of an earlier reading that did not fail, all of it still
+ * holds. On any other bytes, only what no reading gave: the source and the member's choices. The scales a member
+ * confirmed carry the identity of their own file.
+ */
+export function factsBeforeRules(previous: AffaireIntakeExtractedMetadata, sourceSha256: string | undefined): AffaireIntakeExtractedMetadata {
+  const { contentReading: earlier, drawingView: view } = previous;
+  if (earlier?.sourceSha256 && earlier.sourceSha256 === sourceSha256 && earlier.status !== "failed") return previous;
+  return {
+    ...createEmptyAffaireIntakeExtractedMetadata(), ...intakeDocumentSourceMetadata(previous),
+    ...((view?.manual || view?.scaleSheets) && { drawingView: { kind: view.kind,
+      ...(view.manual && { manual: view.manual }), ...(view.scaleSheets && { scaleSheets: view.scaleSheets }) } }),
+  };
+}
+
 /** A new extraction must not turn an explicit human category back into an AI proposal. */
 export function buildAffaireIntakeReanalysisUpdate(input: {
   document: { document_kind: AffaireIntakeDocumentKind; extracted_metadata: AffaireIntakeExtractedMetadata };
@@ -28,8 +43,9 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
 }) {
   const { document, classification, preserveManualClassification } = input;
   const analysisSucceeded = classification.analysisSucceeded ?? classification.source === "ai";
-  const previous = document.extracted_metadata;
   const reading = classification.result.extractedMetadata;
+  const previous = input.rulesApplied ? factsBeforeRules(document.extracted_metadata, reading.contentReading?.sourceSha256)
+    : document.extracted_metadata;
   const preserveView = (previous.drawingView?.manual || previous.drawingView?.scaleSheets) && !reading.drawingView;
   const preserveEvidence = previous.drawingView && (preserveView ||
     (reading.drawingPartial && !reading.drawingNotes?.length && !reading.drawingView?.pages?.length));
@@ -47,13 +63,10 @@ export function buildAffaireIntakeReanalysisUpdate(input: {
     : withAffaireAiCategoryProposal(classification.result, input.now).extractedMetadata;
   // Rules can start with the previous metadata. A proposal from the old version no longer applies.
   if (input.rulesApplied) delete metadata.aiCategoryProposal;
-  // Rules do not read most pieces. A reading made before them still holds for the same bytes, and only for them.
-  if (input.rulesApplied && reading.contentReading?.status === "unread") {
-    const earlier = previous.contentReading;
-    const { sourceSha256 } = reading.contentReading;
-    if (sourceSha256 && earlier?.sourceSha256 === sourceSha256 && earlier.status !== "failed") metadata.contentReading = earlier;
-    // Only the cover of a quote gives these rules a nature of their own.
-    else Object.assign(metadata, createEmptyAffaireIntakeExtractedMetadata(), { documentNature: localQuote ? reading.documentNature : undefined });
+  // They read a mail in full, but not what the AI saw in a drawing or on the slides: its reading stands.
+  if (input.rulesApplied && !reading.mailFindings && previous.contentReading && previous.contentReading.status !== "unread") {
+    metadata.contentReading = previous.contentReading;
+    if (previous.presentation) metadata.presentation = previous.presentation;
   }
   const resultIssues = classification.result.issues.filter(issue => issue !== AFFAIRE_INTAKE_REANALYSIS_PENDING_ISSUE);
   const keepCategory = preserveManualClassification || input.preservePlan;

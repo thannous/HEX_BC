@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { PDFDocument } from "pdf-lib";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/auth/tenant-context", () => ({ getAuthenticatedContext: vi.fn() }));
@@ -322,6 +323,46 @@ describe("Drive revision review", () => {
       expect(document.extracted_metadata).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), dceScopes: [scope],
         contentReading: { status: "unread", sourceSha256 } });
     }
+  });
+  describe("a drawing or a planning whose notes come from the AI", () => {
+    const seen = { page: 1, text: "V01 DN 25 EFS" };
+    const pdf = async (...lines: string[]) => {
+      const file = await PDFDocument.create();
+      const page = file.addPage();
+      lines.forEach((line, i) => page.drawText(line, { x: 40, y: 700 - 20 * i, size: 12 }));
+      return Buffer.from(await file.save());
+    };
+    const reread = async (bytes: Buffer<ArrayBuffer>, metadata: Row, readFrom: Buffer = bytes) => {
+      vi.mocked(readLinkedDriveDocument).mockResolvedValue({
+        file: { id: "plan_demo", name: "plan.pdf", version: "2", mimeType: "application/pdf" }, bytes });
+      const sha = (value: Buffer) => createHash("sha256").update(value).digest("hex");
+      document.extracted_metadata = { ...createEmptyAffaireIntakeExtractedMetadata(), clientName: "Ancien client", drawingNotes: [seen],
+        contentReading: { status: "completed", sourceSha256: sha(readFrom) }, ...metadata };
+      await review();
+      return { extracted: document.extracted_metadata as Row, sourceSha256: sha(bytes) };
+    };
+    it("keeps them with their reading on the same bytes, next to what the rules read", async () => {
+      const bytes = await pdf("PLAN D'IMPLANTATION", "V02 DN 32 EFS");
+      const { extracted, sourceSha256 } = await reread(bytes, { drawingView: { kind: "implantation" }, drawingPartial: false });
+      expect(extracted).toMatchObject({ clientName: "Ancien client", contentReading: { status: "completed", sourceSha256 },
+        drawingNotes: expect.arrayContaining([seen, { page: 1, text: "V02 DN 32 EFS" }]) });
+    });
+    it("drops them when the plan changed, and keeps the view chosen by hand and the confirmed scales", async () => {
+      const scaleSheets = { sha256: "c".repeat(64), sheets: [] };
+      const { extracted, sourceSha256 } = await reread(await pdf("PLAN D'IMPLANTATION", "V02 DN 32 EFS"),
+        { drawingView: { kind: "synoptique", manual: true, pages: [{ page: 4, kind: "detail" }], scaleSheets,
+          inspectedPages: 4, suggestions: [{ page: 4, kind: "detail" }] } }, await pdf("indice A"));
+      expect(extracted).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), drawingPartial: false, drawingNotes: [{ page: 1, text: "V02 DN 32 EFS" }],
+        drawingView: { kind: "synoptique", manual: true, pages: [{ page: 1, kind: "implantation" }], scaleSheets },
+        contentReading: { status: "partial", sourceSha256 } });
+    });
+    it("drops them when the planning changed", async () => {
+      Object.assign(document, { document_kind: "annexes", file_name: "Planning.pdf" });
+      const { extracted, sourceSha256 } = await reread(await pdf("Phase 1 du 5 au 30 avril 2027"),
+        { documentUse: "planning", drawingNotes: [{ page: 1, text: "Phase 1 du 3 au 14 mars 2027" }] }, await pdf("indice A"));
+      expect(extracted).toEqual({ ...createEmptyAffaireIntakeExtractedMetadata(), documentUse: "planning",
+        contentReading: { status: "unread", sourceSha256 } });
+    });
   });
   it("keeps the previous revision and plan generation when the Drive read fails", async () => {
     Object.assign(document, { classification_source: "heuristic", manually_overridden_at: null });

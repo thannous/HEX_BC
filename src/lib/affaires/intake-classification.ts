@@ -114,7 +114,9 @@ async function classifyWithLocalChecks(input: ClassificationInput): Promise<Clas
 
   const drawing = inspectDrawing({
     fileName: input.fileName, nature, pages: sample?.pages ?? [], pageCount: sample?.pageCount,
-    notes: classified.analysisSucceeded && !decisions ? result.extractedMetadata.drawingNotes : undefined,
+    // Rules start from the notes of an earlier reading of the same bytes.
+    notes: (classified.analysisSucceeded && !decisions) || input.ai?.source === "rules_only"
+      ? result.extractedMetadata.drawingNotes : undefined,
     manual: input.existingMetadata?.drawingView,
   });
   if (weakFallback) {
