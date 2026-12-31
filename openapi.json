@@ -10421,7 +10421,7 @@
           "Takeoff"
         ],
         "summary": "Utiliser un poste existant sur le plan affiché",
-        "description": "L’opérateur du métré ouvre la réponse du poste ou rattache un poste manuel sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
+        "description": "L’opérateur du métré ouvre la réponse du poste ou rattache un poste de la liste sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
         "parameters": [
           {
             "name": "projectId",

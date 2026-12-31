@@ -801,7 +801,7 @@ const takeoffOperationsContracts: RouteContract[] = [
     method: "post",
     path: "/api/affaires/{projectId}/takeoff/manual-postes/{itemId}",
     summary: "Utiliser un poste existant sur le plan affiché",
-    description: "L’opérateur du métré ouvre la réponse du poste ou rattache un poste manuel sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
+    description: "L’opérateur du métré ouvre la réponse du poste ou rattache un poste de la liste sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
     tags: ["Takeoff"],
     pathParameters: [
       { name: "projectId", schema: uuidSchema, description: "Affaire cible." },
