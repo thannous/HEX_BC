@@ -153,7 +153,7 @@ export async function readManualPosteAllowed(projectId: string, jobId: string): 
   return data === true;
 }
 
-/** Reuse the item the member saw. Its answer belongs to this job and this item, even after a double tap. */
+/** Reuse the item the member saw: its answer on this job's plan, whichever current analysis read it, even after a double tap. */
 export async function reusePosteOnPlan(projectId: string, itemId: string, input: UsePosteOnPlan): Promise<ManualPosteResult> {
   const { context, scope, service } = await posteWriter(projectId);
   const { data, error } = await service.rpc("use_takeoff_poste_on_plan", {

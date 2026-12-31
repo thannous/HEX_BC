@@ -1251,6 +1251,69 @@ describe("the counted marks of the item", () => {
       .toEqual({ itemId: created, planKey: PLAN_RDC, page: 2 });
   });
 
+  /** The server of « Nouveau poste »: the list of the affaire, and the answer it gives to the poste created or reused. */
+  function stubPostes(items: unknown[], answer: { item_id: string; answer_id: string; replayed: boolean }) {
+    const posted: Array<{ path: string; body: unknown }> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: unknown, init?: RequestInit) => {
+      const { pathname } = new URL(String(url), "https://app.test");
+      if (pathname.endsWith("/item-list")) return Response.json({ ok: true, data: { canWrite: true, current: { revision: 2, items } } });
+      if (!pathname.includes("/manual-postes")) return new Response(null, { status: 404 });
+      if ((init?.method ?? "GET") === "GET") return Response.json({ ok: true, data: { allowed: true } });
+      posted.push({ path: pathname.split("/takeoff/")[1]!, body: JSON.parse(String(init?.body)) });
+      return Response.json({ ok: true, data: { ...answer, list_revision: 2 } });
+    }));
+    return posted;
+  }
+  const designation = () => screen.findByLabelText("Désignation du poste");
+
+  // A re-reading of some postes does not supersede the plan's analysis: a poste of either one is reused from the other.
+  it("shows a poste reused on its current reading of this plan, whichever analysis read it", async () => {
+    const reread = "10000000-0000-4000-8000-0000000000b1";
+    const basinAnswer = basinLine.readings[0]!.answer!.answerId;
+    const siphonAnswer = notFoundLine.readings[0]!.answer!.answerId;
+    const posted = stubPostes([{ id: ITEMS.notFound, label: "Siphon de sol", expectedUnit: "u", origin: { kind: "manual" } }],
+      { item_id: ITEMS.notFound, answer_id: siphonAnswer, replayed: true });
+    const views = planViews();
+    const view = views[`${JOB_RDC}:${PLAN_RDC}`]!;
+    views[`${reread}:${PLAN_RDC}`] = { ...view, reading: { ...view.reading!, jobId: reread } };
+    const { calls } = open(address({ planKey: PLAN_RDC, jobId: reread, page: 2, answerId: basinAnswer }), { views,
+      readings: DETAIL_READINGS.map((reading) => reading.answer?.answerId === basinAnswer
+        ? { ...reading, answer: { ...reading.answer, jobId: reread } } : reading) });
+    await settle();
+    fireEvent.click(rail("Fenêtres").getByRole("button", { name: "Nouveau poste" }));
+    fireEvent.change(await designation(), { target: { value: "Siphon de sol" } });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: /Siphon de sol.*Utiliser/ })); });
+    await settle();
+    expect(posted).toEqual([{ path: `manual-postes/${ITEMS.notFound}`, body: { job_id: reread, expected_revision: 2 } }]);
+    const shown = readItemDetailAddress(new URL(here(), "https://app.test").searchParams);
+    expect(shown.kind === "detail" ? shown.address : null)
+      .toMatchObject({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: null, answerId: siphonAnswer });
+    expect(calls.plans.at(-1)).toMatchObject({ itemId: ITEMS.notFound, planKey: PLAN_RDC, jobId: JOB_RDC });
+  });
+
+  it("keeps the poste being named while the member looks at another poste and another page, then creates it there", async () => {
+    const created = "b0000000-0000-4000-8000-0000000000f1";
+    const posted = stubPostes([], { item_id: created, answer_id: "a0000000-0000-4000-8000-0000000000f1", replayed: false });
+    open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2, answerId: basinLine.readings[0]!.answer!.answerId }));
+    await settle();
+    fireEvent.click(rail("Fenêtres").getByRole("button", { name: "Nouveau poste" }));
+    fireEvent.change(await designation(), { target: { value: "Caniveau de douche" } });
+    fireEvent.click(within(list()).getAllByRole("option").find((option) => option.textContent?.includes("Siphon de sol"))!);
+    await settle();
+    expect(await designation()).toHaveValue("Caniveau de douche");
+    fireEvent.click(screen.getByRole("button", { name: "Page suivante" }));
+    await settle();
+    expect(await designation()).toHaveValue("Caniveau de douche");
+    const page = new URLSearchParams(window.location.search).get("page");
+    expect(page).toMatch(/^\d+$/);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Créer et mesurer" })); });
+    await settle();
+    expect(posted).toEqual([{ path: "manual-postes", body: expect.objectContaining({ job_id: JOB_RDC, label: "Caniveau de douche" }) }]);
+    const shown = readItemDetailAddress(new URL(here(), "https://app.test").searchParams);
+    expect(shown.kind === "detail" ? { itemId: shown.address.itemId, page: shown.address.page } : null)
+      .toEqual({ itemId: created, page: Number(page) });
+  });
+
   // A later analysis that reads a poste added by hand replaces its hand count (decided 2026-12-09): never silently.
   it("says when the reading shown replaced a hand count of the poste on this plan", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));

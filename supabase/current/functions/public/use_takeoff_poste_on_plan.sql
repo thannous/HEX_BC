@@ -33,7 +33,8 @@ begin
   if not found or head.revision is distinct from p_expected_revision then
     raise exception 'TAKEOFF_ITEM_LIST_STALE' using errcode = '40001';
   end if;
-  select e.expected_unit, i.origin_kind, e.origin_kind as revision_origin into entry
+  -- Any poste of the list, whatever its origin: this is where to reserve « Utiliser » to some of them.
+  select e.expected_unit into entry
   from public.takeoff_list_revision_entries e join public.takeoff_list_items i on i.id = e.item_id
   where e.revision_id = head.id and e.item_id = p_item_id and i.project_id = p_project_id and i.tenant_id = p_tenant_id;
   if not found then
@@ -57,23 +58,14 @@ begin
       where pair.item_id = p_item_id and pair.reading = 'in_flight') then
     raise exception 'TAKEOFF_MANUAL_POSTE_IN_FLIGHT' using errcode = '55000';
   end if;
-  -- Never replace a reading, even from a different job. The item and plan identify the action on retry.
+  -- Never replace a reading: it is opened as it is, whichever analysis of the plan it belongs to. The item and the plan
+  -- identify the action on retry.
   select a.* into previous from public.takeoff_item_answers a
   where a.tenant_id = p_tenant_id and a.project_id = p_project_id and a.item_id = p_item_id
     and a.plan_logical_id = plan.logical_id and not a.comparison_only order by a.reading_revision desc limit 1;
   if found then
-    if previous.job_id <> job.id then
-      raise exception 'TAKEOFF_MANUAL_POSTE_SUPERSEDED' using errcode = '55000';
-    end if;
     return query select p_item_id, previous.id, head.revision, true;
     return;
-  end if;
-  if entry.origin_kind is distinct from 'manual' or entry.revision_origin is distinct from 'manual'
-    or exists (select 1 from public.takeoff_list_item_sources s where s.tenant_id = p_tenant_id
-      and s.project_id = p_project_id and s.item_id = p_item_id and s.kind <> 'origin')
-    or exists (select 1 from public.takeoff_find_decisions f where f.tenant_id = p_tenant_id
-      and f.project_id = p_project_id and f.item_id = p_item_id) then
-    raise exception 'TAKEOFF_MANUAL_POSTE_INVALID' using errcode = '22023';
   end if;
   insert into public.takeoff_item_answers (id, tenant_id, project_id, job_id, list_revision_id, item_id, plan_file_id,
     plan_logical_id, plan_generation, plan_content_sha256, outcome, searched_pages, unreadable_pages, reasons,

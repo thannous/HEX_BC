@@ -972,11 +972,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     toolQueue, canDecide, retention, confirming, toolActions]);
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
-  // The pending gesture is for exactly one answer and one page of this sheet.
+  // The form belongs to the analysis its poste joins: what is typed stays while another page or poste of it is looked at.
   const newPosteJob = canReview && !hideItem && address.marksRevision === undefined && !olderReading && !sentJob && !blocked
     ? marksAnswer?.jobId ?? null : null;
   const [composer, setComposer] = useState<string | null>(null);
-  const formKey = newPosteJob ? JSON.stringify([key, newPosteJob, opening.page]) : "list";
+  const formKey = newPosteJob ?? "list";
   const posteDialog = composer === formKey;
   if (composer && !posteDialog) setComposer(null);
   const openComposer = () => {
@@ -1250,7 +1250,6 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   const posteOnPlan: ManualPostePlan | null = newPosteJob && shownPlan && posteDialog ? {
     jobId: newPosteJob,
     name: view?.plan.name ?? toolPlanName ?? undefined,
-    onPlan: new Set(visibleLines.filter((row) => row.readings.some((r) => r.answer?.jobId === newPosteJob)).map((row) => row.itemId)),
     onCreated: ({ itemId: created, answerId }) => {
       // The review freezes its list revision. Return to this plan with a fresh, unfiltered queue, even when reusing
       // an orphan already cached in the affaire. A native address change keeps the PDF frame and zoom.
@@ -1264,7 +1263,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       setPanel("postes", true);
       preselection.clear();
       armPointing({ itemId: created, answerId, page: opening.page });
-      replaceAddress({ itemId: created, planKey: shownPlan, jobId: newPosteJob, page: opening.page,
+      // No analysis named: a poste reused may have been read by another current one of this plan (a re-reading of some postes).
+      replaceAddress({ itemId: created, planKey: shownPlan, jobId: null, page: opening.page,
         source: null, answerId, observationId: null, versionId: address.versionId },
         withItemTableParams(tableQuery, { ...itemDetailPerimeterParams({ kind: "plan", planKey: shownPlan }),
           ...itemTableAddressParams({ filter: {} }, ITEM_TABLE_PARAM_PREFIX) }));

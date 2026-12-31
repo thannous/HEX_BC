@@ -25,6 +25,9 @@
 --    answer is of another copy than the tracés' is refused (TAKEOFF_ITEM_REVIEW_TRACES_OTHER_COPY).
 -- 9. With the removal of a poste added by hand (20261209172605): a poste created for a tracé, removed, takes its tracés
 --    with it, and a tracé laid on it late is refused (TAKEOFF_TRACES_ITEM_REMOVED).
+-- 10. « Utiliser » (20261231141700, 20261231220000): any poste of the list, a DPGF one or one kept from the finds of a
+--    reading included, gets one empty answer on the plan, the list never revised; a reading already there is opened,
+--    from whichever current analysis of the plan the member stands on; a poste kept from a find is still not removable.
 -- Isolation justified: rights and refusals of a command and its single transaction are not observable from a journey.
 -- All values are fictional.
 begin;
@@ -703,6 +706,43 @@ select results_eq($$select a.plan_logical_id, a.quantity, a.searched_pages, a.re
   $$values (pg_temp.f(101), null::numeric, array[2,7], 'MANUAL_POSTE'::text)$$, 'one empty answer on the correct sheet');
 select is((select max(revision) from public.takeoff_list_revisions where project_id = pg_temp.f(20)), 4, 'list unchanged');
 
+-- So does any other poste of the list: one of the DPGF that no analysis of this plan read, one kept from a reading's finds.
+savepoint any_poste;
+set local session_replication_role = replica;
+insert into public.takeoff_list_items (id, tenant_id, project_id, origin_kind, created_in_revision, created_by)
+values (pg_temp.f(431), pg_temp.f(10), pg_temp.f(20), 'dpgf', 1, pg_temp.f(1));
+insert into public.takeoff_list_revision_entries (revision_id, tenant_id, project_id, item_id, position, source_key, label,
+  expected_unit, origin_kind, origin, reference_quantity)
+select r.id, r.tenant_id, r.project_id, pg_temp.f(431), r.item_count, 'dpgf:siphon', 'Siphon de sol (fictif)', 'u', 'dpgf',
+  '{"kind":"dpgf"}', 4 from public.takeoff_list_revisions r where r.project_id = pg_temp.f(20) and r.revision = 4;
+update public.takeoff_list_revisions set item_count = item_count + 1 where project_id = pg_temp.f(20) and revision = 4;
+insert into public.takeoff_list_item_sources (tenant_id, project_id, source_key, item_id, kind, accepted_in_revision, accepted_by)
+values (pg_temp.f(10), pg_temp.f(20), 'dpgf:siphon', pg_temp.f(431), 'origin', 1, pg_temp.f(1));
+update public.takeoff_item_answer_publications set unlisted_findings =
+  '[{"page":2,"designation":"Gaine de ventilation","evidence":"GV fictive"}]' where job_id = pg_temp.f(1001);
+set local session_replication_role = origin;
+select results_eq($$select item_id, revision, replayed from pg_temp.reuse(1, 1002, 431, 4)$$,
+  $$values (pg_temp.f(431), 4, false)$$, 'a poste of the DPGF, on a plan no analysis read it on');
+select results_eq($$select answer_id, replayed from pg_temp.reuse(1, 1002, 431, 4)$$,
+  $$select a.id, true from public.takeoff_item_answers a where a.item_id = pg_temp.f(431)$$, 'its one answer, on a retry');
+select results_eq($$select a.plan_logical_id, a.outcome, a.quantity, a.reason_code, a.origin from public.takeoff_item_answers a
+  where a.item_id = pg_temp.f(431)$$,
+  $$values (pg_temp.f(101), 'uncertain'::text, null::numeric, 'MANUAL_POSTE'::text, 'manual'::text)$$,
+  'empty: the quantity of the DPGF is not taken for a measure');
+select is((select max(revision) from public.takeoff_list_revisions where project_id = pg_temp.f(20)), 4, 'the list is unchanged');
+select lives_ok($$select * from public.add_takeoff_finds_to_list(pg_temp.f(10), pg_temp.f(20), pg_temp.f(1), 4, pg_temp.f(690),
+  repeat('7', 64), pg_temp.entries_at(4, 430, 'u', 5), jsonb_build_array(jsonb_build_object('job_id', pg_temp.f(1001),
+    'finding_index', 0, 'item_id', pg_temp.f(430))))$$, 'a find of the first plan''s reading joins the list');
+select results_eq($$select item_id, revision, replayed from pg_temp.reuse(1, 1001, 430, 5)$$,
+  $$values (pg_temp.f(430), 5, false)$$, 'it is taken to the plan it was found on');
+select results_eq($$select answer_id, replayed from pg_temp.reuse(1, 1001, 430, 5)$$,
+  $$select a.id, true from public.takeoff_item_answers a where a.item_id = pg_temp.f(430)$$, 'its one answer, on a retry');
+select is((select count(*)::integer from public.takeoff_find_decisions where item_id = pg_temp.f(430) and undone_at is null), 1,
+  'the find stays decided');
+select is((select refusal from private.takeoff_manual_poste_removal_facts(pg_temp.f(10), pg_temp.f(20), pg_temp.f(430))),
+  'TAKEOFF_POSTE_REMOVAL_NOT_MANUAL', 'and the poste is still not one to remove');
+rollback to savepoint any_poste;
+
 -- A plan sent takes no poste: bound to an estimate version (the send's own rule), or its job applied.
 set local session_replication_role = replica;
 update public.takeoff_jobs set estimate_version_id = pg_temp.f(9000) where id = pg_temp.f(1002);
@@ -750,6 +790,19 @@ select pg_temp.sign_in(1);
 set local role authenticated;
 select is(pg_temp.allowed(1001), true, 'nor does a published re-reading of some of its items');
 reset role;
+-- Both analyses of the plan are current: « Utiliser » opens a poste's reading from either one.
+savepoint two_analyses;
+set local session_replication_role = replica;
+insert into public.takeoff_item_answers select (jsonb_populate_record(a, jsonb_build_object('id', pg_temp.f(950),
+  'job_id', pg_temp.f(1003), 'reading_revision', a.reading_revision + 1))).* from public.takeoff_item_answers a
+where a.job_id = pg_temp.f(1001) and a.item_id = pg_temp.f(300);
+set local session_replication_role = origin;
+select results_eq($$select answer_id, replayed from pg_temp.reuse(1, 1003, 412, 4)$$,
+  $$select a.id, true from public.takeoff_item_answers a where a.item_id = pg_temp.f(412) and a.job_id = pg_temp.f(1001)$$,
+  'from the re-reading, the answer of the plan''s analysis');
+select results_eq($$select answer_id, replayed from pg_temp.reuse(1, 1001, 300, 4)$$, $$values (pg_temp.f(950), true)$$,
+  'from the plan''s analysis, the answer of the re-reading');
+rollback to savepoint two_analyses;
 -- A whole later analysis of the plan, published: the earlier one takes no poste, and the screen does not offer it.
 set local session_replication_role = replica;
 update public.takeoff_launch_requests set manifest = manifest #- '{order,list,asked_item_ids}' where id = pg_temp.f(510);

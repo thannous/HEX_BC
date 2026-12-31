@@ -21,13 +21,13 @@ export const measures = [
 ];
 
 /** A suggestion is never selected implicitly. Numbers distinguish diameters, even in otherwise identical labels. */
-export function nearbyPostes(items: readonly ItemListSnapshotItem[], onPlan: ReadonlySet<string> | undefined, label: string, unit: string) {
+export function nearbyPostes(items: readonly ItemListSnapshotItem[], label: string, unit: string) {
   const name = foldWords(label);
   const measure = posteMeasure(unit);
   if (!name || !measure) return [];
   const tokens = name.split(" ");
   return items.flatMap((item) => {
-    if (posteMeasure(item.expectedUnit) !== measure || (item.origin?.kind !== "manual" && !onPlan?.has(item.id))) return [];
+    if (posteMeasure(item.expectedUnit) !== measure) return [];
     const other = foldWords(item.label);
     if (name === other) return [{ item, exact: true, score: 2 }];
     if (name.length < 3) return [];

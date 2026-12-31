@@ -51,7 +51,6 @@ type ItemListSnapshot = {
 export type ManualPostePlan = {
   jobId: string;
   name?: string;
-  onPlan?: ReadonlySet<string>;
   onCreated: (created: { itemId: string; answerId: string; label: string }) => void;
 };
 
@@ -223,7 +222,7 @@ export function AddManualPosteDialog({
   const qualifiers = Object.fromEntries(Object.entries({ network: network.trim(), material: material.trim(), diameter: diameter.trim() })
     .filter(([, value]) => value));
   const suggestions = useMemo(() => pointing && snapshot?.current
-    ? nearbyPostes(snapshot.current.items, plan?.onPlan, label, unit) : [], [label, plan?.onPlan, pointing, snapshot, unit]);
+    ? nearbyPostes(snapshot.current.items, label, unit) : [], [label, pointing, snapshot, unit]);
   const duplicate = suggestions.some(({ exact, item }) => exact && !basis.trim()
     && (!section || item.sections?.at(-1)?.id === snapshot?.current?.items.find((it) => it.id === section)?.sections?.at(-1)?.id)
     && (!network.trim() || network.trim() === item.qualifiers?.network)

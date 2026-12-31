@@ -30,13 +30,16 @@ function focusBox(area: TakeoffPlanArea, width: number, height: number, frame: H
 
 export function TakeoffPlanChooserPreview({ href, ...props }: Props) {
   if (!href) return <p className="text-sm text-muted-foreground" role="status">Aperçu du plan indisponible.</p>;
-  return <PdfPreview key={JSON.stringify([href, props.firstPage, props.fixedPage])} href={href} {...props} />;
+  // A fixed page turned stays in the document already open: its link may have expired since.
+  return <PdfPreview key={JSON.stringify([href, props.fixedPage || props.firstPage])} href={href} {...props} />;
 }
 
 function PdfPreview({ href, name, firstPage, scope, fixedPage, overview, onPageCount }: Omit<Props, "href"> & { href: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [page, setPage] = useState(Number.isSafeInteger(firstPage) && firstPage > 0 ? firstPage : 1);
+  const first = Number.isSafeInteger(firstPage) && firstPage > 0 ? firstPage : 1;
+  const [turned, setPage] = useState(first);
+  const page = fixedPage ? first : turned;
   const [fitScale, setFitScale] = useState<{ page: number; scale: number }>();
   const scale = fitScale?.page === page ? fitScale.scale : 0;
   const [zoom, setZoom] = useState(1);
