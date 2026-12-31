@@ -411,6 +411,19 @@ describe("price book csv import validation with lookups", () => {
     expect(await read("ref_interne")).toEqual([["PRODUCT_UNKNOWN", "INT-7"], ["PRODUCT_UNKNOWN", "INT-7"]]);
   });
 
+  it.each([false, true])("keeps the unit conflict even when one row passes the headings (shifted first: %s)", async (first) => {
+    const offer = { fournisseur: "CEDEO", ref: "TUBE-INOX-28", prix: "10,00", unite: "ml", col_5: "" };
+    const shifted = { ...offer, unite: "kg", col_5: "la bonne" };
+    const result = await validatePriceBookRows(
+      [...(first ? [shifted, offer] : [offer, shifted]), { ...offer, prix: "12,00" }],
+      { fournisseur: "supplier_name", ref: "product_reference", unite: "unit", prix: "unit_price" },
+      { lookups: TEST_LOOKUPS, rowLineNumbers: [2, 3, 4], pastHeadings: { lines: [first ? 2 : 3], firstColumn: 5 } },
+    );
+    expect(result.acceptedItems.map(item => item.unit_price_cents)).toEqual([1200]);
+    expect(result.rejectedRows.map(row => row.errorCode).sort()).toEqual(["ROW_PAST_HEADINGS", "UNIT_CONFLICT"]);
+    expect(result.previewRows.map(row => row.status)).toEqual(["invalid", "invalid", "valid"]);
+  });
+
   it("holds back the same offer at two units, and says so on each, instead of keeping the first as a duplicate", async () => {
     const mapping: PriceBookColumnMapping = { fournisseur: "supplier_name", ref: "product_reference", unite: "unit", prix: "unit_price" };
     const result = await validatePriceBookRows(
