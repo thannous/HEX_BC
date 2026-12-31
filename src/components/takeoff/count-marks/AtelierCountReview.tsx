@@ -19,6 +19,7 @@ import { IdenticalSymbolsLayer } from "../identical-symbols/IdenticalSymbolsLaye
 import { ItemDetailPlanFrame, ItemDetailPlanMessage, useItemDetailPlan, type ItemDetailPlanResolution } from "../item-detail/ItemDetailPlanPane";
 import { ItemDetailPlanBars, ItemDetailPlanToolbar } from "../item-detail/ItemDetailWorkspaceParts";
 import { useWorkspaceFreeArea } from "../workshop/useWorkspaceFreeArea";
+import { countPages } from "../atelier-review-navigation";
 import styles from "../AtelierTypography.module.css";
 import type { ItemDetailAnswer, ItemDetailLine, ItemDetailReading } from "@/lib/takeoff/item-detail";
 import { formatItemQuantity } from "@/lib/takeoff/item-table-labels";
@@ -165,8 +166,8 @@ export function AtelierCountReview({ projectId, line, reading, answer, page, res
 }) {
   const { itemId } = line;
   const { answerId, jobId } = answer;
-  const scopePages = useMemo(() => [...new Set([...answer.searchedPages, ...answer.unreadablePages])].sort((a, b) => a - b),
-    [answer.searchedPages, answer.unreadablePages]);
+  const { searchedPages, unreadablePages } = answer;
+  const scopePages = useMemo(() => countPages({ searchedPages, unreadablePages }), [searchedPages, unreadablePages]);
   const attested = resolution.state === "ready" && resolution.view.document.kind === "attested";
   const source = canReview && !reading.sent && attested ? { answerId, page } : null;
   const showPage = (next: number) => onPage(answerId, next);

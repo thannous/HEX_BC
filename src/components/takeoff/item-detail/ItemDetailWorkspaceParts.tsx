@@ -228,12 +228,7 @@ export type ItemDetailPerimeterChoice = {
   onChoose: (perimeter: ItemDetailPerimeterKey) => void;
 };
 
-/**
- * « Périmètre », in the heading of « Liste des postes », the list it scopes: the three perimeters, the screen's own marked
- * (a radio item of the menu, so assistive technology hears which). One that cannot be opened is listed, disabled but
- * focusable, its reason under its name. Choosing the current one only closes the menu: the group reports changes alone.
- * Compact beside the heading: the scope shown (« Ce plan »), the word « Périmètre » read, not shown.
- */
+/** The two perimeters the member moves between most, above the list, each with its number of postes. */
 export function PosteScopes({ perimeter, counts }: { perimeter: ItemDetailPerimeterChoice; counts?: { plan?: number; affaire?: number } }) {
   return (
     <div role="group" aria-label="Afficher les postes" className={cn(styles.posteScopes, "mb-2 grid grid-cols-2 gap-1 rounded-control bg-muted p-1")}>
@@ -249,6 +244,12 @@ export function PosteScopes({ perimeter, counts }: { perimeter: ItemDetailPerime
   );
 }
 
+/**
+ * « Périmètre », in the heading of « Liste des postes », the list it scopes: the three perimeters, the screen's own marked
+ * (a radio item of the menu, so assistive technology hears which). One that cannot be opened is listed, disabled but
+ * focusable, its reason under its name. Choosing the current one only closes the menu: the group reports changes alone.
+ * Compact beside the heading: the scope shown (« Ce plan »), the word « Périmètre » read, not shown.
+ */
 export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeterChoice }) {
   const reasonId = useId();
   const { current, elsewhere, refused, onChoose } = perimeter;
@@ -705,7 +706,7 @@ export function ItemDetailNarrowFacts({ reading, place, progress, actions = null
 
 /** The poste's own actions in the end rail: « Nouveau poste » and the way through the list, the review's send. */
 export type ItemDetailRailActions = {
-  /** Opens the detail's one « Ajouter un poste » dialog; none where the member does not review. */
+  /** Opens « Nouveau poste », in the list of postes or as a dialog; none where the member does not review. */
   onNewPoste?: (() => void) | null;
   /** The previous and the next item of the list, each offered or not (the ends of the list), and the item's place in it. */
   steps?: { index: number; total: number; previous: boolean; next: boolean; onStep: (step: -1 | 1) => void } | null;

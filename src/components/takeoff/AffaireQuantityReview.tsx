@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode, type SetStateAction } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import useSWR from "swr";
 
 import { drawingLabels } from "@/lib/takeoff/drawing-view";
@@ -38,7 +38,7 @@ import { CountComparisonModes } from "./count-marks/CountComparison";
 import { AtelierCountReview } from "./count-marks/AtelierCountReview";
 import { isRightRefusal } from "./item-detail/useCompletions";
 import { TakeoffVectorViewer, type RoomOutlineReportPayload, type TakeoffVectorViews } from "./review/TakeoffVectorViewer";
-import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, createAtelierPlanVisits, createAtelierReviewNavigation,
+import { ATELIER_COUNT_PARAM, ATELIER_REVIEW_PARAM, ATELIER_REVIEW_VALUE, atelierCountProof, atelierProofs, countPages, createAtelierPlanVisits, createAtelierReviewNavigation,
   manualSheets, readAtelierItemTableAddress, readAtelierOpeningItemId, returnToAtelierReview, type AtelierProof } from "./atelier-review-navigation";
 import { AtelierCompactTrail, AtelierTopStart, AtelierPosteFrame, AtelierPosteLink, AtelierPostePanel, AtelierPostsTable, AtelierSheetTabs, AtelierStrip, atelierPostPick, useAtelierSheetFocus,
   type AtelierSheet } from "./atelier/AtelierFrameParts";
@@ -49,8 +49,6 @@ import { useAtelierLayout, useAtelierPanels } from "./atelier/atelier-layout";
 import { useLeaveGuard } from "./atelier/useLeaveGuard";
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "./takeoff-tool-view";
 import type { AtelierSdkPilotProps } from "./AtelierSdkPilot";
-
-const EMPTY_VECTOR_VIEWS: TakeoffVectorViews = new Map();
 
 function useWorkshopProofPlan(projectId: string, viewerKey: string,
   target: { itemId: string; jobId: string; answerId: string; answerRevision: string; planKey: string } | null): ItemDetailPlanResolution {
@@ -261,15 +259,12 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     text: string;
   } | null>(null);
   const [roomReportLocked, setRoomReportLocked] = useState(false);
-  const [vectorViewsByProof, setVectorViewsByProof] = useState<ReadonlyMap<string, TakeoffVectorViews>>(() => previousView?.vectors ?? new Map());
+  // Each sheet's framing, kept for the next time it is mounted. Never state: a drag of the plan would render the whole
+  // workshop, its register included, at each move of the pointer.
+  const vectorViews = useRef(new Map<string, TakeoffVectorViews>(previousView?.vectors));
   const [pdfZoomByProof, setPdfZoomByProof] = useState<ReadonlyMap<string, number>>(() => previousView?.zoom ?? new Map());
-  const setVectorViews = useCallback((update: SetStateAction<TakeoffVectorViews>) => {
-    setVectorViewsByProof(current => {
-      const previous = current.get(proofKey) ?? EMPTY_VECTOR_VIEWS;
-      const next = typeof update === "function" ? update(previous) : update;
-      return next === previous ? current : new Map(current).set(proofKey, next);
-    });
-  }, [proofKey]);
+  const readVectorViews = useCallback(() => vectorViews.current.get(proofKey), [proofKey]);
+  const keepVectorViews = useCallback((views: TakeoffVectorViews) => { vectorViews.current.set(proofKey, views); }, [proofKey]);
   const setPdfZoom = useCallback((zoom: number) => {
     setPdfZoomByProof(current => (current.get(proofKey) ?? 1) === zoom ? current : new Map(current).set(proofKey, zoom));
   }, [proofKey]);
@@ -371,7 +366,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     : preparation ? { label: "Préparation", href: preparation, name: "Revenir à la préparation du métré",
       onNavigate: event => {
         if (correction || !allowLeave()) { event.preventDefault(); return; }
-        rememberPreparationView(owner, { filters, vectors: vectorViewsByProof, zoom: pdfZoomByProof,
+        rememberPreparationView(owner, { filters, vectors: new Map(vectorViews.current), zoom: pdfZoomByProof,
           count: countMode ? countPosition.selection.current.selected : undefined });
       } }
     : returnToItems && openingItemId ? { label: "Postes", href: returnToItems, name: "Revenir aux postes", onNavigate: event => {
@@ -393,7 +388,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
     } else if (countMode && selected) {
       for (const { answer, planName: plan } of selected.readings) {
         if (!answer) continue;
-        for (const sheetPage of [...new Set([...answer.searchedPages, ...answer.unreadablePages])].sort((a, b) => a - b)) {
+        for (const sheetPage of countPages(answer)) {
           const target = atelierCountProof(selected, answer.answerId, sheetPage);
           if (!target) continue;
           sheetTargets.set(`${answer.answerId}:${sheetPage}`, target);
@@ -636,14 +631,14 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
             }} onSaved={() => { clearLeaveHeld(); void mutate(); if (countItem) void mutateCountDetail(); }} />
           : resolution.state === "loading" ? frame(<WorkspaceNote>Chargement du plan de la réponse…</WorkspaceNote>)
           : resolution.state === "error" ? frame(<WorkspaceNote>{resolution.message}</WorkspaceNote>)
-          : selected && selectedAnswer && readableSheet && workshopPlan?.planFileId ? <TakeoffToolViewContext.Provider value={toolViews}>
+          : selected && selectedAnswer && reading && posteHref && readableSheet && workshopPlan?.planFileId ? <TakeoffToolViewContext.Provider value={toolViews}>
             <TakeoffVectorViewer key={`${proofKey}:${workshopPlan.planFileId}:${visitId ?? ""}`}
             jobId={selectedAnswer.jobId} planSetId={null} projectId={projectId} sourcePage={page} sourcePlanFileId={workshopPlan.planFileId} sourceName={workshopPlan.name ?? undefined}
             renderSourcePdf={vectorState => <WorkshopSourcePdf projectId={projectId} resolution={resolution} vectorState={vectorState} page={page} evidence={showQuantities ? observation?.evidence ?? null : null}
               atelierProof={visitId === undefined ? undefined : { query, answerRevision: selectedAnswer.revision, visitId }}
               workshopZoom={{ value: pdfZoomByProof.get(proofKey) ?? 1, set: setPdfZoom }} />}
             workshop={{ root: workspace, panels, top: trail, topEnd, notice, postLabel: selected.label, answerRevision: selectedAnswer.revision, visitId,
-              register: posteHref && reading ? {
+              register: {
                 itemId: selected.itemId,
                 head: <RegisterHeading line={selected} system={registerSystem(registerIndex.get(selected.itemId)).name}
                   sheets={sheets} current={current} onSelect={openSheet} href={posteHref} allowLeave={allowLeave} />,
@@ -663,12 +658,7 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                   const key = [target.itemId, target.answerId, target.answerRevision, reading.planKey, target.page].join(":");
                   // An explicit choice from the drawing requests a new focus on that trace.
                   // Ordinary tab changes keep their stored zoom and position.
-                  setVectorViewsByProof(previous => {
-                    if (!previous.has(key)) return previous;
-                    const next = new Map(previous);
-                    next.delete(key);
-                    return next;
-                  });
+                  vectorViews.current.delete(key);
                   remember(key, id);
                   setFilters(INITIAL_REGISTER_FILTER);
                 },
@@ -681,9 +671,9 @@ export function AffaireQuantityReview({ projectId, name, acceptedAmount, viewerK
                       planKey: reading.planKey, planName: planName ?? "Plan affiché", jobId: selectedAnswer.jobId,
                       answerId: selectedAnswer.answerId, revision: selectedAnswer.revision, observation: row, number, linked });
                   } : undefined} />,
-              } : undefined,
-              vectorViews: vectorViewsByProof.get(proofKey) ?? EMPTY_VECTOR_VIEWS, setVectorViews, blocksNavigation, poste,
-              posteFooter: posteHref ? <AtelierPosteLink href={posteHref} blocksNavigation={blocksNavigation} /> : undefined,
+              },
+              readVectorViews, keepVectorViews, blocksNavigation, poste,
+              posteFooter: <AtelierPosteLink href={posteHref} blocksNavigation={blocksNavigation} />,
               posts: <AtelierPostsTable rows={rows} selected={{ itemId: selected.itemId, answerId: selectedAnswer.answerId, page }}
                 register={{ includeManual: fromPreparation, index: registerIndex, showQuantities, filters, change: setFilters, total: data.page.total,
                   status: registerStatus, onDetail: itemId => {

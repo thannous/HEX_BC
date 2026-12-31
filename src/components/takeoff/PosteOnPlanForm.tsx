@@ -10,25 +10,25 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Disclosure } from "@/components/ui/disclosure";
 import { posteMeasure } from "@/lib/takeoff/manual-poste-contracts";
+import { foldWords } from "@/lib/text/fold";
 import { cn } from "@/lib/utils";
 
-const measures = [
+/** What a poste of the plan is measured in, with the icon the list of postes shows too. */
+export const measures = [
   { unit: "u", label: "Pièce", Icon: CircleDot },
   { unit: "m", label: "Longueur", Icon: Spline },
   { unit: "m²", label: "Surface", Icon: SquareDashed },
 ];
 
-const normalize = (label: string) => label.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase()
-  .replace(/[ø⌀]/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
-
 /** A suggestion is never selected implicitly. Numbers distinguish diameters, even in otherwise identical labels. */
 export function nearbyPostes(items: readonly ItemListSnapshotItem[], onPlan: ReadonlySet<string> | undefined, label: string, unit: string) {
-  const name = normalize(label);
-  if (!name || !posteMeasure(unit)) return [];
+  const name = foldWords(label);
+  const measure = posteMeasure(unit);
+  if (!name || !measure) return [];
   const tokens = name.split(" ");
   return items.flatMap((item) => {
-    if (posteMeasure(item.expectedUnit) !== posteMeasure(unit) || (item.origin?.kind !== "manual" && !onPlan?.has(item.id))) return [];
-    const other = normalize(item.label);
+    if (posteMeasure(item.expectedUnit) !== measure || (item.origin?.kind !== "manual" && !onPlan?.has(item.id))) return [];
+    const other = foldWords(item.label);
     if (name === other) return [{ item, exact: true, score: 2 }];
     if (name.length < 3) return [];
     const words = other.split(" ");

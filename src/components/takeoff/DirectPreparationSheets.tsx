@@ -6,13 +6,13 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { getTakeoffObjectives, TAKEOFF_SPECIFIC_OBJECTIVES, type TakeoffPreparation, type TakeoffObjective } from "@/lib/takeoff/preparation";
+import { getTakeoffObjectives, type TakeoffPreparation, type TakeoffObjective } from "@/lib/takeoff/preparation";
 import type { PreparationItemList } from "@/lib/takeoff/preparation-item-list-server";
-import { preparationMethod } from "@/lib/takeoff/preparation-method";
+import { chooseMeasurementMethod, preparationMethod } from "@/lib/takeoff/preparation-method";
 import { plural } from "@/lib/text/plural";
 import { foldText } from "@/lib/text/fold";
 import { fetchItemListSnapshot, type ItemListSnapshotItem } from "./AddManualPosteDialog";
-import { preparationObjective } from "./preparation-objective";
+import { preparationObjective, toggledObjective } from "./preparation-objective";
 import styles from "./DirectPreparation.module.css";
 
 export function DirectItemList({ projectId, state, manage }: {
@@ -81,10 +81,7 @@ export function DirectReading({ draft, itemList, scope, close, apply, disabled }
     // Until the member continues, the sheet edits nothing. Keep any unrelated
     // conventions, secondary uses and the latest draft when the sheet closes.
     const next = draft.objective === objective ? draft : preparationObjective(draft, objective);
-    apply(method.offered && itemList && method.automatic !== automatic ? { ...next,
-      measurement_method: { kind: automatic ? "automatic" : "item_list", list_revision: itemList.revision },
-      conventions: { ...next.conventions, confirmed: false },
-    } : next, advanced);
+    apply(method.offered && itemList && method.automatic !== automatic ? chooseMeasurementMethod(next, itemList, automatic) : next, advanced);
   }
 
   return <>
@@ -116,10 +113,7 @@ export function DirectReading({ draft, itemList, scope, close, apply, disabled }
           : "L’IA recherchera toutes les mesures disponibles dans le périmètre choisi."}</p>
         {mode === "pick" && <div className={styles.measures}>
           {operations.map(([key, title, note]) => <label key={key}>
-            <input type="checkbox" checked={selected.includes(key)} onChange={event => {
-              const values = TAKEOFF_SPECIFIC_OBJECTIVES.filter(value => value === key ? event.target.checked : selected.includes(value));
-              choose(values.length > 1 ? values : values[0] ?? null);
-            }} />
+            <input type="checkbox" checked={selected.includes(key)} onChange={event => choose(toggledObjective(selected, key, event.target.checked))} />
             <span>{title}<small>{note}</small></span>
           </label>)}
         </div>}

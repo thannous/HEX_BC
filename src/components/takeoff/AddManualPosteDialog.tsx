@@ -17,11 +17,10 @@ import { Spinner } from "@/components/ui/spinner";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
 import { PosteOnPlanForm, nearbyPostes } from "./PosteOnPlanForm";
-import { isManualPosteMeasuredUnit } from "@/lib/takeoff/manual-poste-contracts";
+import { posteMeasure } from "@/lib/takeoff/manual-poste-contracts";
 import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed, refreshPosteLists, reusePosteOnPlan } from "@/lib/takeoff/manual-poste-client";
 import { proposeManualPosteUnit } from "@/lib/takeoff/poste-unit-proposal";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
-import { isTakeoffCountUnit } from "@/lib/takeoff/units";
 import { cn } from "@/lib/utils";
 
 /** Quick-fill units shown beside the unit field so operators can tap common units on tablet as well as desktop. */
@@ -220,7 +219,9 @@ export function AddManualPosteDialog({
     setUnitValue(next);
     setUnitTouched(true);
   };
-  const measurable = isTakeoffCountUnit(unit.trim()) || isManualPosteMeasuredUnit(unit.trim());
+  const measurable = posteMeasure(unit) !== null;
+  const qualifiers = Object.fromEntries(Object.entries({ network: network.trim(), material: material.trim(), diameter: diameter.trim() })
+    .filter(([, value]) => value));
   const suggestions = useMemo(() => pointing && snapshot?.current
     ? nearbyPostes(snapshot.current.items, plan?.onPlan, label, unit) : [], [label, plan?.onPlan, pointing, snapshot, unit]);
   const duplicate = suggestions.some(({ exact, item }) => exact && !basis.trim()
@@ -249,13 +250,6 @@ export function AddManualPosteDialog({
 
     const sentIntent = intent.current;
     const baseRevision = snapshot.current?.revision ?? 0;
-    const qualifiers = Object.fromEntries(
-      ([
-        ["network", network.trim()],
-        ["material", material.trim()],
-        ["diameter", diameter.trim()],
-      ] as const).filter(([, value]) => value.length > 0),
-    );
 
     const failure = await postItemListCommand(
       `/api/affaires/${projectId}/takeoff/item-list/items`,
@@ -330,8 +324,6 @@ export function AddManualPosteDialog({
     }
     setPending(true);
     setSubmitError(null);
-    const qualifiers = Object.fromEntries(([["network", network.trim()], ["material", material.trim()],
-      ["diameter", diameter.trim()]] as const).filter(([, value]) => value.length > 0));
     try {
       const created = existing
         ? await reusePosteOnPlan(projectId, existing.id, { job_id: plan.jobId, expected_revision: snapshot.current.revision })
@@ -561,27 +553,6 @@ export function AddManualPosteDialog({
   );
 }
 
-/** The button that opens the dialog. A screen with one dialog and several entry points (the poste's detail) renders its own. */
-function AddManualPosteTrigger({ compact = false, variant = "outline", size, className, onClick }: {
-  compact?: boolean; variant?: ComponentProps<typeof Button>["variant"]; size?: ComponentProps<typeof Button>["size"];
-  className?: string; onClick: () => void;
-}) {
-  return (
-    <Button
-      type="button"
-      variant={variant}
-      size={size}
-      className={cn("shrink-0 whitespace-nowrap pointer-coarse:min-h-11 pointer-coarse:px-4", className)}
-      aria-label={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
-      title={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
-      onClick={onClick}
-    >
-      <Plus className="size-4" aria-hidden="true" />
-      <span className={compact ? "max-2xl:sr-only" : undefined}>{compact ? "Nouveau poste" : "Ajouter un poste manuel"}</span>
-    </Button>
-  );
-}
-
 export type AddManualPosteButtonProps = {
   projectId: string;
   compact?: boolean;
@@ -608,7 +579,18 @@ export function AddManualPosteButton({
 
   return (
     <>
-      <AddManualPosteTrigger compact={compact} variant={variant} size={size} className={className} onClick={() => setOpen(true)} />
+      <Button
+        type="button"
+        variant={variant}
+        size={size}
+        className={cn("shrink-0 whitespace-nowrap pointer-coarse:min-h-11 pointer-coarse:px-4", className)}
+        aria-label={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
+        title={compact ? "Nouveau poste : ajouter un poste manuel" : undefined}
+        onClick={() => setOpen(true)}
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        <span className={compact ? "max-2xl:sr-only" : undefined}>{compact ? "Nouveau poste" : "Ajouter un poste manuel"}</span>
+      </Button>
       <AddManualPosteDialog
         projectId={projectId}
         open={open}

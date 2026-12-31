@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
  */
 
 export type NewPosteOnPlan = {
-  /** Opens the detail's dialog on the plan shown. */
+  /** Opens the « Nouveau poste » form in the list of postes, on the plan shown. */
   open: () => void;
 };
 
@@ -45,7 +45,7 @@ export function usePendingPointing(itemId: string, page?: number | null) {
   return { armFor: pending && (!pending.page || pending.page === page) && pending.itemId.toLowerCase() === itemId.toLowerCase() ? pending.answerId : null, arm: setPending, clear };
 }
 
-/** The button beside « Ajouter un repère »: it opens the detail's « Ajouter un poste » dialog on this plan. */
+/** The button beside « Ajouter un repère »: it opens the « Nouveau poste » form in the list of postes, on this plan. */
 export function NewPosteButton({ disabled = false }: { disabled?: boolean }) {
   const context = useNewPosteOnPlan();
   if (!context) return null;

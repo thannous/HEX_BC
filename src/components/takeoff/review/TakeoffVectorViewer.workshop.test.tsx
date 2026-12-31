@@ -23,9 +23,10 @@ vi.mock("pdfjs-dist", () => ({ getDocument, GlobalWorkerOptions: {} }));
 
 import { PageStatusProvider } from "@/components/shell/page-status";
 import { useAtelierPanels } from "@/components/takeoff/atelier/atelier-layout";
+import { INITIAL_REGISTER_FILTER } from "@/components/takeoff/atelier/atelier-register";
 import { atelierPostPick, AtelierPostsTable, useAtelierSheetFocus } from "@/components/takeoff/atelier/AtelierFrameParts";
 import { createTakeoffToolViewStore, TakeoffToolViewContext } from "@/components/takeoff/takeoff-tool-view";
-import { TakeoffVectorViewer } from "@/components/takeoff/review/TakeoffVectorViewer";
+import { TakeoffVectorViewer, type TakeoffVectorViews } from "@/components/takeoff/review/TakeoffVectorViewer";
 import type { ItemTableResponseLine } from "@/lib/takeoff/item-table-contracts";
 
 const JOB = "11111111-1111-4111-8111-111111111111";
@@ -255,6 +256,21 @@ describe("TakeoffVectorViewer in a workshop, when the free area changes (F12)", 
     await settle();
     expect(geometryWidth()).toBe(zoomedA4);
   });
+
+  it("opens a sheet mounted again on the view its workshop kept", async () => {
+    stubReading([page(1, 1)]);
+    let kept: TakeoffVectorViews | undefined;
+    const held = workshop({ readVectorViews: () => kept, keepVectorViews: (views: TakeoffVectorViews) => { kept = views; } });
+    const { container, rerender } = render(<TakeoffVectorViewer key="first" jobId={JOB} planSetId={null} workshop={held} />);
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom avant" }));
+    await settle();
+    const left = shown(container);
+    rerender(<TakeoffVectorViewer key="second" jobId={JOB} planSetId={null} workshop={held} />);
+    await settle();
+    expect(shown(container)).toEqual(left);
+    expect(left.width).toBe(rounded(A3[0] * fitOf(A3, 300) * 1.25));
+  });
 });
 
 describe("TakeoffVectorViewer in a workshop, the page and the notes over the plan", () => {
@@ -420,6 +436,7 @@ describe("TakeoffVectorViewer in the workshop, mounted again for the sheet picke
       <TakeoffVectorViewer key={`${atelierPostPick(shown)}:${visit}`} jobId={JOB} planSetId={null} workshop={{ root, panels, postLabel: "Poste fictif",
         poste: <p>Le poste montré</p>,
         posts: <AtelierPostsTable rows={ROWS} selected={shown} sections={null} gapReview={false} planKey={undefined} proofName={() => "Feuille 1"}
+          register={{ index: new Map(), showQuantities: true, filters: INITIAL_REGISTER_FILTER, change: () => undefined, total: ROWS.length, onDetail: () => undefined }}
           picked={focus.picked} open={(target) => focus.pick(target, () => {
             setShown({ itemId: target.itemId, answerId: target.answerId, page: target.page });
             return true;

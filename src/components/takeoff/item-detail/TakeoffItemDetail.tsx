@@ -1244,7 +1244,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // rail, the list and the post one block, the others one zone of tabs (ItemDetailEndColumn); under it, the list and the
   // tools' panels in the start column, the post in the end one.
   // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
-  // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
+  // « Nouveau poste », for a member who reviews, on a poste shown: a form in the list of postes while the plan's analysis
+  // is known, its dialog otherwise.
   const addPoste = canReview && !hideItem ? openComposer : null;
   const posteOnPlan: ManualPostePlan | null = newPosteJob && shownPlan && posteDialog ? {
     jobId: newPosteJob,

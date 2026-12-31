@@ -80,6 +80,11 @@ export function atelierProofs(row: ItemTableResponseLine, planKey?: string, incl
   });
 }
 
+/** The sheets a count covers: the pages its reading searched and the ones it could not read, in the plan's order. */
+export function countPages(answer: Pick<Answer, "searchedPages" | "unreadablePages">) {
+  return [...new Set([...answer.searchedPages, ...answer.unreadablePages])].sort((a, b) => a - b);
+}
+
 export function atelierCountProof(row: ItemTableResponseLine, answerId: string, page: number): AtelierProof | null {
   if (!isTakeoffCountUnit(row.expectedUnit)) return null;
   const answer = row.readings.find(({ answer }) => answer?.answerId === answerId)?.answer;

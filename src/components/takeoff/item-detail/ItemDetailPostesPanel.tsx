@@ -1,6 +1,5 @@
 "use client";
 
-import { CircleDot, Spline, SquareDashed } from "lucide-react";
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,6 +7,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { StateSign } from "@/components/ui/state-sign";
 import { UiText, uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { useWorkspaceWindowed, WorkspacePanel, workspaceContent, type WorkspacePanelControl } from "@/components/workspace";
+import { measures } from "../PosteOnPlanForm";
 import type { ItemDetailPosteRow } from "./poste-rows";
 import { posteMeasure } from "@/lib/takeoff/manual-poste-contracts";
 import { cn } from "@/lib/utils";
@@ -16,9 +16,8 @@ import styles from "./item-detail.module.css";
 
 function UnitMark({ unit }: { unit?: string | null }) {
   const kind = posteMeasure(unit);
-  if (!kind) return null;
-  const Icon = kind === "u" ? CircleDot : kind === "m²" ? SquareDashed : Spline;
-  return <Icon className="size-3.5 shrink-0" aria-hidden="true" />;
+  const Icon = measures.find((entry) => entry.unit === kind)?.Icon;
+  return Icon ? <Icon className="size-3.5 shrink-0" aria-hidden="true" /> : null;
 }
 
 type Props = {
@@ -105,7 +104,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
               onClick={() => { if (row.itemId !== itemId) onOpen(row.itemId); list.current?.focus(); }}
               className={cn(workspaceContent.row, styles.posteRow, styles.twoLines, row.itemId === itemId && workspaceContent.rowSelected)}>
               <span className="flex min-w-0 flex-1 items-start gap-1">
-                <UnitMark unit={row.unit ?? row.waitingUnit} />
+                <UnitMark unit={row.unit} />
                 <span className="min-w-0 text-start">
                   <span className={cn(styles.label, "font-medium text-foreground")}>{row.label}</span>
                   {row.waitingUnit ? <span className="block text-xs font-normal text-primary">À mesurer</span> : null}

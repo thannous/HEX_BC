@@ -117,7 +117,7 @@ export function useDirectPreparation({
     }
   }
 
-  return { busy, pending: enabled && reading, access: enabled && offered && selected && plan ? {
+  return { busy, pending: enabled && reading, plans: enabled && !reading ? plans : null, access: enabled && offered && selected && plan ? {
     page: pages[selected.document_id], selectPage: (page: number) => setPages(prev => ({ ...prev, [selected.document_id]: page })),
     choices, selected, plan, offeredById, resume, confirm, busy, error, issue: check?.issue, enter,
     pick: (id: string) => { if (!active.current) { setError(null); pick(id); } },
