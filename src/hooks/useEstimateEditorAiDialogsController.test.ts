@@ -123,6 +123,14 @@ describe("useEstimateEditorAiDialogsController scope resets", () => {
       highlightedCount: 0,
       hasGeneratedProps: false,
     });
+
+    // Neither the dialog nor the highlights wait on V1.
+    harness.rerender(defaultProps());
+    expect(renderSnapshots.at(-1)).toEqual({
+      generatedOpen: false,
+      highlightedCount: 0,
+      hasGeneratedProps: false,
+    });
   });
 
   it("ignores an old generated-dialog callback after navigation", async () => {

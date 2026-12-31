@@ -104,16 +104,13 @@ export function useEstimateEditorAiDialogsController({
   const [scopedState, setScopedState] = useState<ScopedAiDialogsState>(() =>
     createEmptyAiDialogsState(scopeKey)
   );
-  // One empty state per scope: a new one on every render would hand the table new highlighted ids each time.
-  const emptyScopedState = useMemo(() => createEmptyAiDialogsState(scopeKey), [scopeKey]);
-  const projectedState =
-    scopedState.scopeKey === scopeKey
-      ? scopedState
-      : emptyScopedState;
-  const {
-    isGeneratedOuvrageDialogOpen,
-    highlightedItemIds,
-  } = projectedState;
+  // Leaving a version closes its dialog and clears its highlights: they do not come back with it.
+  let currentState = scopedState;
+  if (currentState.scopeKey !== scopeKey) {
+    currentState = createEmptyAiDialogsState(scopeKey);
+    setScopedState(currentState);
+  }
+  const { isGeneratedOuvrageDialogOpen, highlightedItemIds } = currentState;
 
   const activeRouteVersionIdRef = useRef(routeVersionId);
   const activeVersionIdRef = useRef(activeVersionId);
@@ -129,11 +126,7 @@ export function useEstimateEditorAiDialogsController({
       update: (current: ScopedAiDialogsState) => ScopedAiDialogsState
     ) => {
       setScopedState((current) =>
-        update(
-          current.scopeKey === targetScopeKey
-            ? current
-            : createEmptyAiDialogsState(targetScopeKey)
-        )
+        current.scopeKey === targetScopeKey ? update(current) : current
       );
     },
     []
