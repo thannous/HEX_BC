@@ -114,6 +114,15 @@ export async function createEstimateTemplateFromVersion(
   if (error) {
     throwTemplateNameConflictIfNeeded(error);
     throwTemplateSourceVersionNotFoundIfNeeded(error);
+    // A template requires complete line totals. Look up a visible example only on that refusal,
+    // never exposing the failing SQL row or substituting a priced zero.
+    if (error.code === "23514" && error.message.includes('"estimate_template_items_check1"')) {
+      const { data: lines } = await supabase.from("estimate_items").select("title")
+        .eq("tenant_id", tenantId).eq("version_id", input.source_version_id)
+        .eq("item_type", "line").is("pu_ht_cents", null).limit(1);
+      const title = lines?.[0]?.title?.trim();
+      if (title) throw badRequest(`Le modèle exige un prix unitaire pour chaque ligne. Vérifiez la ligne « ${title} ».`);
+    }
     throw mapSupabaseError(error, "Impossible de créer le template.");
   }
 
