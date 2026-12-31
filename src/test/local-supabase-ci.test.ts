@@ -502,6 +502,48 @@ describe("local Supabase CI", () => {
     expect(over.dependencies.runRls).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["Stack registry is locked by another operation; retry shortly", 1, 2],
+    ["The schema-writers record is locked by another operation; retry shortly", 1, 2],
+    ["Stack registry is locked by another operation; retry shortly", 2, 2],
+    ["Database is locked by another operation; retry shortly", 1, 1],
+  ] as const)("bounds retries for native start: %s (%i failures)", async (message, failures, attempts) => {
+    const { dependencies, release } = createDependencies();
+    const run = dependencies.supabase.getMockImplementation()!;
+    let starts = 0;
+    dependencies.supabase.mockImplementation((args, capture) => {
+      if (args[0] === "start" && ++starts <= failures) {
+        throw new SupabaseCliCommandError("start --runtime native", 1, "■  " + message);
+      }
+      return run(args, capture);
+    });
+    const result = runLocalSupabaseCi(dependencies);
+    if (attempts > failures) await result;
+    else await expect(result).rejects.toThrow("Phase failed: start local stack");
+    expect(starts).toBe(attempts);
+    expect(release).toHaveBeenCalledOnce();
+  });
+
+  it("honours caller cancellation before retrying the native registry lock", async () => {
+    const { dependencies, release } = createDependencies();
+    const owner = () => undefined;
+    process.on("SIGTERM", owner);
+    const previous = new Set(process.listeners("SIGTERM"));
+    try {
+      const run = dependencies.supabase.getMockImplementation()!;
+      dependencies.supabase.mockImplementation((args, capture) => {
+        if (args[0] !== "start") return run(args, capture);
+        process.listeners("SIGTERM").find(listener => !previous.has(listener))!("SIGTERM");
+        throw new SupabaseCliCommandError("start", 1, "Stack registry is locked by another operation; retry shortly");
+      });
+      await expect(runLocalSupabaseCi(dependencies)).rejects.toThrow("Interrupted by SIGTERM");
+      expect(dependencies.supabase.mock.calls.filter(([args]) => args[0] === "start")).toHaveLength(1);
+      expect(release).toHaveBeenCalledOnce();
+    } finally {
+      process.off("SIGTERM", owner);
+    }
+  });
+
   it("partitions every SQL file once, including newly added files, and separates the longest tests", () => {
     const files = [...fs.readdirSync("supabase/tests/database").filter(file => file.endsWith(".sql")), "new.test.sql"];
     const reserved = [0, 1, 2].map(reservedSiblingPorts);
