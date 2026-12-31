@@ -77,7 +77,7 @@ export async function readPlanSheet(
   const prepared = record.data;
   const saved = prepared?.confirmed_at ? prepared.confirmed_snapshot as unknown as TakeoffPreparationSnapshot : null;
   const snapshot = prepared && history.data?.length && (!saved || hasSkippedPlan(saved))
-    ? await readPlanPreparationSnapshot(tenantId, projectId, prepared.revision) ?? saved : saved;
+    ? await readPlanPreparationSnapshot(tenantId, projectId, prepared.revision, saved) ?? saved : saved;
   const draft = record.data?.draft as unknown as TakeoffPreparationSnapshot["preparation"] | null;
   const sources = snapshot?.preparation?.sources ?? draft?.sources ?? [];
   const planSetId =
