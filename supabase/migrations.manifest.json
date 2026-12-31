@@ -596,6 +596,7 @@
     "20261224214000_plan_access_follows_company_roles.sql": "7fc1a676571c524cec70cbaf81fd336cd1e57650b184038b6b2d4392d41a879a",
     "20261224214500_affaire_file_access_follows_company_roles.sql": "e7903c40a11f58f5f431e3ac09c8f23a87788396f2bd79e3b505e92c4e0dc32d",
     "20261228110800_brief_points_750.sql": "aaf95cb6cf84b3b87601bfa1ef37c9c003541d149f935a0e9dcb3e33fdee09fa",
-    "20261229113300_intake_client_request.sql": "2d840f3ad1715e0256756b5cfc82343338acb3ab419fca41e3d10e5fafc0f0e3"
+    "20261229113300_intake_client_request.sql": "2d840f3ad1715e0256756b5cfc82343338acb3ab419fca41e3d10e5fafc0f0e3",
+    "20261231141700_takeoff_use_poste_on_plan.sql": "77edceb52a9e9b15e810638f586c9382adc88d83cc914af6f092f6ebe420df10"
   }
 }

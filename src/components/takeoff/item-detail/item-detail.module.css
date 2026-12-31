@@ -292,6 +292,16 @@
   transition: background-color 120ms ease;
 }
 
+.posteRow.posteRow[aria-selected="true"] {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  box-shadow: inset 3px 0 var(--primary);
+  color: var(--primary);
+}
+
+.posteRow[aria-selected="true"] .label {
+  color: inherit;
+}
+
 .posteRow:hover:not([aria-selected="true"]) {
   background: var(--muted);
 }
@@ -306,7 +316,7 @@
   white-space: normal;
 }
 
-.twoLines.twoLines > .label.label {
+.twoLines.twoLines .label.label {
   display: -webkit-box;
   overflow: hidden;
   white-space: normal;
@@ -468,4 +478,35 @@
   block-size: 0.5rem;
   border-radius: var(--radius-pill);
   background: var(--primary);
+}
+
+/* The short landscape workspace needs the first three rows within reach. Its existing
+   heading menu carries all scopes, including the current plan and the whole affaire. */
+.compactScope {
+  display: none;
+}
+
+[data-workspace-sideways] .compactScope {
+  display: inline;
+}
+
+[data-workspace-sideways] .posteScopes {
+  display: none;
+}
+
+/* Make room for the form within the list. Keep the plan and its tools in place. */
+.postesWindow:has(form) {
+  --workspace-zone-share: 86;
+  --workspace-zone-min-block-size: min(30rem, 70dvh);
+}
+
+.posteDock:has(.postesWindow:not([hidden]) form) {
+  --workspace-zone-share: 95;
+  --workspace-zone-min-block-size: min(36rem, 78dvh);
+}
+
+.composingList {
+  max-block-size: 4.5rem;
+  overflow: auto;
+  margin-block-end: var(--space-2);
 }

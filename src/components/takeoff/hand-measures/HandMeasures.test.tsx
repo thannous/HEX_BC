@@ -31,6 +31,24 @@ import {
 
 setUpHandMeasuresTests();
 
+describe("« Créer et mesurer »", () => {
+  it.each([["m", "Tracer une longueur"], ["m²", "Tracer une surface"]])("arms %s without writing a quantity", async (unit, name) => {
+    const { state, client } = double({ pages: [page()] });
+    const onTraceArmed = vi.fn();
+    mount(client, { target: { ...target, unit }, armTrace: true, onTraceArmed });
+    await waitFor(() => expect(screen.getByRole("button", { name })).toHaveAttribute("aria-pressed", "true"));
+    expect(state.commands).toHaveLength(0);
+    expect(onTraceArmed).toHaveBeenCalled();
+  });
+
+  it("asks for the scale before starting a trace on an unscaled page", async () => {
+    const { state, client } = double({ pages: [page({ scale: null })] });
+    mount(client, { armTrace: true });
+    expect(await screen.findByRole("button", { name: "Tracer sans échelle" })).toBeEnabled();
+    expect(state.commands).toHaveLength(0);
+  });
+});
+
 describe("tracing a length", () => {
   function Pause() {
     const hand = useHandMeasures()!;

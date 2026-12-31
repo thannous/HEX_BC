@@ -25,6 +25,12 @@ export function isManualPosteMeasuredUnit(unit: string | null | undefined) {
   return typeof unit === "string" && (MANUAL_POSTE_MEASURED_UNIT_TOKENS as readonly string[]).includes(toUnitToken(unit));
 }
 
+export function posteMeasure(unit: string | null | undefined) {
+  if (isTakeoffCountUnit(unit)) return "u";
+  if (!unit || !isManualPosteMeasuredUnit(unit)) return null;
+  return toUnitToken(unit) === "m2" ? "m²" : "m";
+}
+
 const qualifier = z.string().trim().min(1).max(120).optional();
 
 export const MANUAL_POSTE_LABEL_MAX = 300;
@@ -53,6 +59,13 @@ export const manualPosteAllowedSchema = z.object({ allowed: z.boolean() }).stric
 
 export type ManualPosteRequest = z.infer<typeof manualPosteRequestSchema>;
 
+/** « Utiliser » takes the identity and revision the operator saw. The saved item supplies its own unit and label. */
+export const usePosteOnPlanSchema = z.object({
+  job_id: z.string().uuid(),
+  expected_revision: z.number().int().positive(),
+}).strict();
+export type UsePosteOnPlan = z.infer<typeof usePosteOnPlanSchema>;
+
 export const manualPosteResultSchema = z.object({
   item_id: z.string().uuid(),
   answer_id: z.string().uuid(),
@@ -68,6 +81,7 @@ export const MANUAL_POSTE_REFUSALS = {
   TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND: "Cette analyse n’est plus disponible sur ce plan : rechargez la page.",
   TAKEOFF_MANUAL_POSTE_NOT_PUBLISHED: "L’analyse de ce plan n’a pas encore publié ses postes : attendez sa fin pour en ajouter un.",
   TAKEOFF_MANUAL_POSTE_PLAN_SENT: "Ce plan est déjà envoyé au devis : un nouveau poste ne s’y ajoute plus.",
+  TAKEOFF_MANUAL_POSTE_IN_FLIGHT: "L’analyse de ce poste est en cours sur ce plan. Attendez la fin de la lecture.",
   TAKEOFF_MANUAL_POSTE_SUPERSEDED: "Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan.",
   TAKEOFF_MANUAL_POSTE_UNIT: "Un poste ajouté sur le plan se compte à la pièce ou se mesure en mètres ou en m² : choisissez une de ces unités.",
   TAKEOFF_MANUAL_POSTE_INVALID: "Ce poste n’a pas pu être ajouté : vérifiez sa désignation et réessayez.",

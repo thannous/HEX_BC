@@ -18,6 +18,7 @@ export type ItemDetailGesture = keyof ItemDetailLine["eligibility"];
 
 /** A page of the table's lines as the table reads it: its page, its plans, the authors' names and the member's right. */
 export type ItemDetailQueuePage = Pick<ItemTableResponse, "page" | "canReview" | "names" | "plans"> & { listRevisionId?: string | null;
+  counts?: { affaire: number; plans: Record<string, number> };
   listOrigin?: ItemListOrigin | null; evidence?: Record<string, AnalysisReviewEvidence> };
 /**
  * One item read alone (outside the table's filter, or again after a command), with the member's right the reply carries:

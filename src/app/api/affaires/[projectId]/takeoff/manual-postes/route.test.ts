@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/lib/takeoff/manual-poste-server", () => ({ createManualPosteOnPlan: vi.fn(), readManualPosteAllowed: vi.fn() }));
+vi.mock("@/lib/takeoff/manual-poste-server", () => ({ reusePosteOnPlan: vi.fn(), createManualPosteOnPlan: vi.fn(), readManualPosteAllowed: vi.fn() }));
 
+import { POST as reuse } from "./[itemId]/route";
 import { GET, POST } from "@/app/api/affaires/[projectId]/takeoff/manual-postes/route";
 import { conflict } from "@/lib/http/api-error";
-import { createManualPosteOnPlan, readManualPosteAllowed } from "@/lib/takeoff/manual-poste-server";
+import { createManualPosteOnPlan, reusePosteOnPlan, readManualPosteAllowed } from "@/lib/takeoff/manual-poste-server";
 
 // « Nouveau poste » from the plan: the route reads its body against the contract, hands it to the server and answers its
 // receipt or its refusal in French. Fictional identifiers.
@@ -65,5 +66,26 @@ describe("POST /api/affaires/{projectId}/takeoff/manual-postes", () => {
     expect(await response.json()).toEqual({ ok: true, data: { allowed: true } });
     expect(readManualPosteAllowed).toHaveBeenCalledWith(PROJECT, job);
     expect((await GET(new Request("http://localhost/api?analyse=x"), { params: Promise.resolve({ projectId: PROJECT }) })).status).toBe(422);
+  });
+});
+
+describe("POST /api/affaires/{projectId}/takeoff/manual-postes/{itemId}", () => {
+  const itemId = "a0000000-0000-4000-8000-000000000001";
+  const request = { job_id: body.job_id, expected_revision: 4 };
+  const submit = (data: unknown) => reuse(new Request("http://localhost/api", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data),
+  }), { params: Promise.resolve({ projectId: PROJECT, itemId }) });
+
+  it("uses the chosen poste without adding one", async () => {
+    const receipt = { item_id: itemId, answer_id: "c0000000-0000-4000-8000-000000000001", list_revision: 4, replayed: true };
+    vi.mocked(reusePosteOnPlan).mockResolvedValue(receipt);
+    expect(await (await submit(request)).json()).toEqual({ ok: true, data: receipt });
+    expect(reusePosteOnPlan).toHaveBeenCalledWith(PROJECT, itemId, request);
+    expect(createManualPosteOnPlan).not.toHaveBeenCalled();
+  });
+
+  it("refuses to take a quantity or a designation while attaching", async () => {
+    expect((await submit({ ...request, quantity: 3, label: "Autre" })).status).toBe(422);
+    expect(reusePosteOnPlan).not.toHaveBeenCalled();
   });
 });

@@ -122,7 +122,10 @@ export function createItemDetailReader(input: { projectId: string; table: ItemDe
  * hold it (that route's 404 carries no right): the detail then says the item is not found.
  */
 export function itemTableDetailSource(projectId: string, address: ItemTableAddress): ItemDetailTableSource {
-  const pageOf = (read: ItemTableResponse) => ({ listRevisionId: read.list?.revisionId, listOrigin: read.listOrigin, page: read.page,
+  const pageOf = (read: ItemTableResponse) => ({
+    counts: read.list && read.facets ? { affaire: read.list.itemCount,
+      plans: Object.fromEntries(read.facets.plans.map(({ key, count }) => [key, count])) } : undefined,
+    listRevisionId: read.list?.revisionId, listOrigin: read.listOrigin, page: read.page,
     canReview: read.canReview, names: read.names, plans: read.plans });
   return {
     async readQueue(request) {

@@ -234,6 +234,21 @@ export type ItemDetailPerimeterChoice = {
  * focusable, its reason under its name. Choosing the current one only closes the menu: the group reports changes alone.
  * Compact beside the heading: the scope shown (« Ce plan »), the word « Périmètre » read, not shown.
  */
+export function PosteScopes({ perimeter, counts }: { perimeter: ItemDetailPerimeterChoice; counts?: { plan?: number; affaire?: number } }) {
+  return (
+    <div role="group" aria-label="Afficher les postes" className={cn(styles.posteScopes, "mb-2 grid grid-cols-2 gap-1 rounded-control bg-muted p-1")}>
+      {(["plan", "affaire"] as const).map((key) => (
+        <Button variant="ghost" size="xs" key={key} type="button" aria-pressed={perimeter.current === key} disabled={Boolean(perimeter.refused[key])}
+          title={perimeter.refused[key]} onClick={() => perimeter.onChoose(key)}
+          className="flex min-h-9 px-1 items-center justify-center gap-1 rounded-control text-xs font-medium text-muted-foreground hover:text-foreground disabled:opacity-60 aria-pressed:bg-surface aria-pressed:ring-1 aria-pressed:ring-primary/40 aria-pressed:text-primary aria-pressed:shadow-sm pointer-coarse:min-h-11">
+          {PERIMETER_LABELS[key]}
+          {counts?.[key] !== undefined && <span className="rounded-tag bg-current/5 px-1 text-xs tabular-nums">{counts[key]}</span>}
+        </Button>
+      ))}
+    </div>
+  );
+}
+
 export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPerimeterChoice }) {
   const reasonId = useId();
   const { current, elsewhere, refused, onChoose } = perimeter;
@@ -241,11 +256,10 @@ export function ItemDetailPerimeterMenu({ perimeter }: { perimeter: ItemDetailPe
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={<Button size="xs" variant="ghost" className="min-w-0 shrink pointer-coarse:min-h-11" />}
-        data-testid="poste-detail-perimetre">
+        aria-label={`Périmètre : ${value}`} title={`Périmètre : ${value}`} data-testid="poste-detail-perimetre">
         <ListFilter aria-hidden="true" className="size-3.5" />
-        <span className="sr-only">Périmètre :</span>{" "}
-        <span className="max-w-32 truncate">{value}</span>
-        <ChevronDown aria-hidden="true" className="size-3" />
+        <span className={cn("max-w-32 truncate", (current === "plan" || current === "affaire") && styles.compactScope)}>{value}</span>
+        {current !== "plan" && current !== "affaire" && <ChevronDown aria-hidden="true" className="size-3" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-auto! min-w-56 max-w-[calc(100vw-2rem)]">
         <DropdownMenuRadioGroup name="perimetre" value={current}
