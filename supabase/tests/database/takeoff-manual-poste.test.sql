@@ -680,10 +680,35 @@ set local session_replication_role = origin;
 delete from public.tenant_memberships where tenant_id = pg_temp.f(11) and user_id = pg_temp.f(1);
 -- The later sections read the list at revision 4.
 
+-- Reuse an existing poste on another sheet. No new list revision, reading replacement or assumed quantity.
+select is(has_function_privilege(role_name, 'public.use_takeoff_poste_on_plan(uuid,uuid,uuid,uuid,uuid,integer)', 'EXECUTE'),
+  role_name = 'service_role', 'reuse is server-only: ' || role_name)
+  from unnest(array['anon', 'authenticated', 'service_role']) role_name;
+create function pg_temp.reuse(actor integer, job integer, item integer, rev integer)
+returns table (item_id uuid, answer_id uuid, revision integer, replayed boolean) language sql as $$
+  select * from public.use_takeoff_poste_on_plan(pg_temp.f(10), pg_temp.f(20), pg_temp.f(actor),
+    pg_temp.f(job), pg_temp.f(item), rev)
+$$;
+select throws_ok($$select * from pg_temp.reuse(2, 1002, 412, 4)$$, '42501', 'TAKEOFF_ITEM_LIST_FORBIDDEN', 'non-owner');
+select throws_ok($$select * from pg_temp.reuse(1, 1011, 412, 4)$$, 'P0002', 'TAKEOFF_MANUAL_POSTE_JOB_NOT_FOUND', 'another tenant');
+select throws_ok($$select * from pg_temp.reuse(1, 1002, 412, 3)$$, '40001', 'TAKEOFF_ITEM_LIST_STALE', 'changed list');
+select throws_ok($$select * from pg_temp.reuse(1, 1002, 423, 4)$$, '40001', 'TAKEOFF_ITEM_LIST_STALE', 'foreign item');
+select results_eq($$select item_id, revision, replayed from pg_temp.reuse(1, 1002, 412, 4)$$,
+  $$values (pg_temp.f(412), 4, false)$$, 'the same surface on the second plan');
+select results_eq($$select answer_id, replayed from pg_temp.reuse(1, 1002, 412, 4)$$,
+  $$select a.id, true from public.takeoff_item_answers a where a.item_id = pg_temp.f(412) and a.job_id = pg_temp.f(1002)$$,
+  'a retry reopens the same answer');
+select results_eq($$select a.plan_logical_id, a.quantity, a.searched_pages, a.reason_code from public.takeoff_item_answers a
+  where a.item_id = pg_temp.f(412) and a.job_id = pg_temp.f(1002)$$,
+  $$values (pg_temp.f(101), null::numeric, array[2,7], 'MANUAL_POSTE'::text)$$, 'one empty answer on the correct sheet');
+select is((select max(revision) from public.takeoff_list_revisions where project_id = pg_temp.f(20)), 4, 'list unchanged');
+
 -- A plan sent takes no poste: bound to an estimate version (the send's own rule), or its job applied.
 set local session_replication_role = replica;
 update public.takeoff_jobs set estimate_version_id = pg_temp.f(9000) where id = pg_temp.f(1002);
 set local session_replication_role = origin;
+select throws_ok($$select * from pg_temp.reuse(1, 1002, 412, 4)$$, '55000',
+  'TAKEOFF_MANUAL_POSTE_PLAN_SENT', 'even a retry is refused once sent');
 select throws_ok($$select * from pg_temp.create_(1, 602, 402, 2, 1002, pg_temp.entries(402, 'u', 0, 3))$$, '55000',
   'TAKEOFF_MANUAL_POSTE_PLAN_SENT', 'a plan bound to an estimate takes no new poste');
 set local session_replication_role = replica;

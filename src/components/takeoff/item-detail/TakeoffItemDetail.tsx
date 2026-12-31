@@ -77,7 +77,7 @@ import { useRoomToolHref } from "@/components/takeoff/item-detail/useRoomToolHre
 import { useReviewPlanMenu } from "./useReviewPlanMenu";
 import { ItemDetailPostesPanel, itemDetailPosteSign, type ItemDetailPosteRow } from "@/components/takeoff/item-detail/ItemDetailPostesPanel";
 import {
-  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, ItemDetailPlanBars, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
+  ItemDetailKeys, ItemDetailNarrowFacts, ItemDetailPerimeterMenu, PosteScopes, ItemDetailPlanBars, ItemDetailPlanOnlyTrail, ItemDetailPlanRail, ItemDetailPlanTabs, ItemDetailPlanToolbar, ItemDetailTrail, ItemDetailWindowsRail, PlanAnnotationLayer,
   PLAN_REGION, type ItemDetailPerimeterChoice, type ItemDetailPerimeterKey,
 } from "@/components/takeoff/item-detail/ItemDetailWorkspaceParts";
 import { ReviewFindingsWindowContext, useReviewFindingsWindowValue } from "@/components/takeoff/item-detail/reviewFindingsWindow";
@@ -136,7 +136,7 @@ import { takeoffReviewHref } from "@/lib/takeoff/review-href";
 import { atelierRoomToolHref } from "@/lib/takeoff/atelier-proof";
 import { locatableObservations } from "@/lib/takeoff/count-mark-locate-contracts";
 import { ITEM_DECISION_LABELS, describeItemLineState, formatItemQuantity } from "@/lib/takeoff/item-table-labels";
-import { readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
+import { itemTableAddressParams, readItemTableAddress, withItemTableParams } from "@/lib/takeoff/item-table-query";
 
 import { readerIdentity } from "./readerIdentity";
 import styles from "./item-detail.module.css";
@@ -871,10 +871,11 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     list.current?.focus({ preventScroll: true });
   }, [focusList, panels.open.postes]);
 
+  const { armFor, arm: armPointing, clear: clearArm } = usePendingPointing(itemId, address.page);
   useEffect(() => {
-    if (!analysis || document.activeElement !== list.current) return;
+    if (!armFor && (!analysis || document.activeElement !== list.current)) return;
     document.getElementById(`poste-detail-${itemId}`)?.scrollIntoView?.({ block: "nearest" });
-  }, [analysis, itemId]);
+  }, [analysis, itemId, found?.index, armFor]);
 
   // The queue as read so far (`revision` follows its pages), the item outside the filter first.
   const shownLines = revision >= 0 ? [...(outsideHere && !found ? [outsideHere.line] : []), ...(context?.page.lines ?? [])]
@@ -977,23 +978,18 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
     toolQueue, canDecide, retention, confirming, toolActions]);
   useTakeoffToolView("detail", hideItem ? null : toolView);
 
-  // « Nouveau poste » from the plan: offered on the current reading of a plan not sent (the marks' tools show it to an
-  // operator only); once created, the poste is shown on the same sheet and its pointing armed (CountMarksScope).
-  // The pointing waits for the poste created only while it is the one shown (usePendingPointing).
-  const { armFor, arm: armPointing, clear: clearArm } = usePendingPointing(itemId);
-  // Offered only where the detail renders its dialog: a member who reviews, on a poste shown.
-  const newPosteJob = canReview && !hideItem && address.marksRevision === undefined && !earlierAnswer && !sentJob && !blocked
+  // The pending gesture is for exactly one answer and one page of this sheet.
+  const newPosteJob = canReview && !hideItem && address.marksRevision === undefined && !olderReading && !sentJob && !blocked
     ? marksAnswer?.jobId ?? null : null;
-  // One « Ajouter un poste » dialog for the detail, opened from the end rail (the list's heading under 64rem) or from « Repères du poste »: on the plan of a
-  // current reading it offers « Créer et pointer » where that analysis takes the poste, else it adds to the list only.
-  const [posteDialog, setPosteDialog] = useState(false);
-  const newPoste = useMemo<NewPosteOnPlan | null>(() => (newPosteJob ? { open: () => setPosteDialog(true) } : null), [newPosteJob, setPosteDialog]);
-  const posteOnPlan = useMemo<ManualPostePlan | null>(() => (newPosteJob ? { jobId: newPosteJob,
-    onCreated: ({ itemId: created, answerId, label }) => {
-      armPointing({ itemId: created, answerId });
-      setNotice(`Poste « ${label} » ajouté : touchez le plan pour poser son premier repère.`);
-      openItemOnSheet(created);
-    } } : null), [armPointing, newPosteJob, openItemOnSheet]);
+  const [composer, setComposer] = useState<string | null>(null);
+  const formKey = newPosteJob ? JSON.stringify([key, newPosteJob, opening.page]) : "list";
+  const posteDialog = composer === formKey;
+  if (composer && !posteDialog) setComposer(null);
+  const openComposer = () => {
+    if (newPosteJob) setPanel("postes", true);
+    setComposer(formKey);
+  };
+  const newPoste: NewPosteOnPlan | null = newPosteJob ? { open: openComposer } : null;
   // « Mesurer ce plan à la main »: read for a member who reviews, on the dossier's copy of a plan no reading answered,
   // or on a poste no plan is offered to yet (then the detail says where a plan is confirmed to be measured by hand).
   const handNeverRead = canReview && choice.kind === "none" && Boolean(line);
@@ -1177,6 +1173,9 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
       state: `${state}${!found && !outside?.carried && entry.itemId === outside?.line.itemId ? " - hors du filtre" : ""}`,
       // An earlier reading's quantity is that one plan's; the item's own is its total over the plans it adds up.
       plans: earlier ? 0 : itemTotalPlanCount(entry),
+      unit: entry.expectedUnit,
+      waitingUnit: !quantity && !entry.entry && entry.decision !== "set_aside" && entry.readings.some(({ answer, planKey }) =>
+        answer?.reasonCode === MANUAL_POSTE_REASON && planKey === shownPlanOf(choice)) ? entry.expectedUnit : null,
       manual: entry.readings.some(({ answer }) => answer?.reasonCode === MANUAL_POSTE_REASON),
       sign: earlier ? null : itemDetailPosteSign(entry, Boolean(analysis) || showPosteDecision) };
   });
@@ -1274,20 +1273,48 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
   // tools' panels in the start column, the post in the end one.
   // Keyed, and kept by the frame (`keepPanels`): each one keeps its state across 64rem, whichever column it moves to.
   // « Nouveau poste »: the detail's one « Ajouter un poste » dialog, for a member who reviews, on a poste shown.
-  const addPoste = canReview && !hideItem ? () => setPosteDialog(true) : null;
+  const addPoste = canReview && !hideItem ? openComposer : null;
+  const posteOnPlan: ManualPostePlan | null = newPosteJob && shownPlan && posteDialog ? {
+    jobId: newPosteJob,
+    name: view?.plan.name ?? toolPlanName ?? undefined,
+    onPlan: new Set(visibleLines.filter((row) => row.readings.some((r) => r.answer?.jobId === newPosteJob)).map((row) => row.itemId)),
+    onCreated: ({ itemId: created, answerId }) => {
+      // The review freezes its list revision. Return to this plan with a fresh, unfiltered queue, even when reusing
+      // an orphan already cached in the affaire. A native address change keeps the PDF frame and zoom.
+      navigation.current += 1;
+      setAim(null);
+      setListOf((previous) => ({ ...previous, queue: new ItemDetailQueue() }));
+      setOutside(null);
+      setFresh({});
+      setAnchor(null);
+      setLoad({ state: "loading" });
+      setPanel("postes", true);
+      preselection.clear();
+      armPointing({ itemId: created, answerId, page: opening.page });
+      replaceAddress({ itemId: created, planKey: shownPlan, jobId: newPosteJob, page: opening.page,
+        source: null, answerId, observationId: null, versionId: address.versionId },
+        withItemTableParams(tableQuery, { ...itemDetailPerimeterParams({ kind: "plan", planKey: shownPlan }),
+          ...itemTableAddressParams({ filter: {} }, ITEM_TABLE_PARAM_PREFIX) }));
+    },
+  } : null;
   // Under 64rem no end rail: the poste's own actions stand in the heading of the list they add to and send, and in the
   // top row while the list is not shown (ItemDetailNarrowFacts). From 64rem the rail holds them, whatever the state.
-  const narrowActions = narrow && (addPoste || (analysis && reviewAction)) ? <>
+  const narrowActions = (addPoste || (narrow && analysis && reviewAction)) ? <>
     {addPoste ? <IconButton size="icon-xs" className="pointer-coarse:size-11" label="Nouveau poste" icon={<Plus aria-hidden="true" />} onClick={addPoste} /> : null}
-    {analysis ? reviewAction?.("icon") : null}
+    {narrow && analysis ? reviewAction?.("icon") : null}
   </> : null;
   const readingLabel = analysis ? [choice.kind === "reading" && choice.current ? choice.reading.location : null,
     formatItemDetailDate(analysis.at)].filter(Boolean).join(" - ") : null;
   const postesPanel = blocked ? null : (
     <ItemDetailPostesPanel key="postes" id={WINDOW_IDS.postes} icon={ICONS.postes} rows={rows} itemId={itemId} list={list} onListKey={onListKey} onOpen={openItem}
       control={panels.control("postes")}
+      scopes={perimeterChoice ? <PosteScopes perimeter={perimeterChoice} counts={context?.counts && {
+        affaire: context.counts.affaire, plan: shownPlan ? context.counts.plans[shownPlan] : undefined,
+      }} /> : null}
+      composer={posteOnPlan ? <AddManualPosteDialog key={formKey} projectId={projectId} open
+        plan={posteOnPlan} onOpenChange={(open) => { if (!open) setComposer(null); }} onAdded={onPosteAdded} /> : null}
       actions={perimeterChoice || narrowActions ? <>{perimeterChoice ? <ItemDetailPerimeterMenu perimeter={perimeterChoice} /> : null}{narrowActions}</> : null}
-      count={toDecide > 0 ? `${toDecide} à décider` : listTotal !== null ? String(listTotal) : null}
+      count={toDecide > 0 ? `${toDecide} à décider` : !context?.counts && listTotal !== null ? String(listTotal) : null}
       loading={load.state === "loading"} showList={visibleLines.length > 0 || !analysis}
       note={analysis && analysis.initial.withdrawnCount > 0 ? analysis.initial.withdrawnCount === 1 ? "1 poste retiré de la liste"
         : `${analysis.initial.withdrawnCount} postes retirés de la liste` : null}
@@ -1449,7 +1476,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
         </p>
         <NewPosteOnPlanProvider value={newPoste}>
         <CountMarksScope key={address.marksRevision === undefined ? address.versionId ?? "plan" : `${address.versionId}:envoye:${address.marksRevision}`}
-          armAddFor={armFor} onArmed={clearArm}
+          armAddFor={isTakeoffCountUnit(handUnit) ? armFor : null} onArmed={clearArm}
           reader={revisionMarks} revisionVersion={revisionVersion} sentRevision={address.marksRevision} projectId={projectId} defaultPanelOpen={false}
           answer={blocked || (address.marksRevision !== undefined && address.answerId !== marksAnswer?.answerId) ? null : marksAnswer} page={opening.page}
           itemLabels={itemLabels} onSaved={marksSaved} symbolSearchItemId={loadSymbolSearch && !blocked ? itemId : undefined}
@@ -1465,6 +1492,7 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
               sheet={layersSheet ? { planContentSha256: layersSheet.planContentSha256, page: layersSheet.page } : null}
               suggestedName={`${view?.plan.name ?? "Cette feuille"}${(pageCount ?? 1) > 1 ? ` - p. ${opening.page}` : ""}`}>
             <HandMeasuresScope showDocumentScale projectId={projectId} target={scaleTarget} page={opening.page} retain={handRetain} onRefused={onRefused}
+              armTrace={Boolean(scopedHandTarget && handOn && armFor && armFor === answer?.answerId)} onTraceArmed={clearArm}
               planAreas={planAreas} carry={preselection.carry} onCarried={preselection.carried} showPage={(next) => go({ page: next, observationId: null })}>
               <PlanShapesScope projectId={projectId} target={shapeTarget} unverified={hasPlanAreas && !planAreasVerified} page={opening.page} unavailable={handUnavailable} onRefused={onRefused}>
               <AnnotationScope projectId={projectId} page={opening.page} canReview={canReview}
@@ -1597,8 +1625,8 @@ function ItemDetailView({ projectId, viewerKey, address, reader, tableQuery, onB
           <PosteVerticalLinksDialog projectId={projectId} itemId={itemId} label={line.label} measure={verticalMeasure} unit={line.expectedUnit}
             onClose={() => setVerticalFor(null)} onWritten={verticalWritten} />
         ) : null}
-        {canReview && !hideItem ? (
-          <AddManualPosteDialog projectId={projectId} open={posteDialog} onOpenChange={setPosteDialog} plan={posteOnPlan}
+        {canReview && !hideItem && !newPosteJob ? (
+          <AddManualPosteDialog projectId={projectId} open={posteDialog} onOpenChange={(open) => setComposer(open ? "list" : null)}
             onAdded={(added) => {
               if (onPosteAdded) {
                 onPosteAdded(added);

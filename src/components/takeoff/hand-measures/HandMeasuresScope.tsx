@@ -140,7 +140,9 @@ type After = { kind: "trace" } | { kind: "fill" } | { kind: "take"; ids: string[
   | { kind: "remove"; restore: HandNotice["restore"] | null; said: string } | { kind: "restore" } | { kind: "scale" };
 
 export function HandMeasuresScope({ projectId, target, page, showPage, retain = null, client: given, onRefused, carry = null, onCarried,
-  children, planAreas, showDocumentScale = false }: {
+  children, planAreas, showDocumentScale = false, armTrace = false, onTraceArmed }: {
+  armTrace?: boolean;
+  onTraceArmed?: () => void;
   /** The permanent scale tool needs the page even when this particular item counts pieces. */
   showDocumentScale?: boolean;
   projectId: string;
@@ -670,6 +672,12 @@ export function HandMeasuresScope({ projectId, target, page, showPage, retain = 
     // Not while a tool waits for the page's probe: the tool carried is the one turned on once it is answered.
     ready: status === "ready" && canEdit && !probing && toolAsked === null, tool, setTool, index,
     strokesRefused: pageStrokes.status === "refused", select: followTool.select, scale: scaleNow(), layDraft: layCarried, say, onCarried });
+  // Same path as a tap on « Tracer », including the scale probe for lengths and surfaces.
+  useEffect(() => {
+    if (!armTrace || !canEdit || probing || toolAsked || !gestures.includes("trace") || view?.itemId !== itemId) return;
+    if (!tool && !busy) setTool("trace");
+    onTraceArmed?.();
+  }, [armTrace, busy, canEdit, gestures, itemId, onTraceArmed, probing, setTool, tool, toolAsked, view]);
   const marksPointing = marks ? marks.mode.kind !== "idle" : false;
   useEffect(() => {
     if (!marksPointing) return;

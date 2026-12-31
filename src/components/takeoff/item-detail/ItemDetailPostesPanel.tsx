@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleDot, Spline, SquareDashed } from "lucide-react";
 import { Fragment, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -8,9 +9,17 @@ import { StateSign, type StateSignKind } from "@/components/ui/state-sign";
 import { UiText, uiFill, useUiLanguage } from "@/components/i18n/ui-copy";
 import { useWorkspaceWindowed, WorkspacePanel, workspaceContent, type WorkspacePanelControl } from "@/components/workspace";
 import type { ItemDetailLine } from "@/lib/takeoff/item-detail";
+import { posteMeasure } from "@/lib/takeoff/manual-poste-contracts";
 import { cn } from "@/lib/utils";
 
 import styles from "./item-detail.module.css";
+
+function UnitMark({ unit }: { unit?: string | null }) {
+  const kind = posteMeasure(unit);
+  if (!kind) return null;
+  const Icon = kind === "u" ? CircleDot : kind === "m²" ? SquareDashed : Spline;
+  return <Icon className="size-3.5 shrink-0" aria-hidden="true" />;
+}
 
 /**
  * A row of the list: the item, its state in words (the sign says it without colour) and its quantity, else « — ».
@@ -20,7 +29,7 @@ import styles from "./item-detail.module.css";
 export type ItemDetailPosteRow = { itemId: string; label: string; state: string; sign: StateSignKind | null; quantity: string | null;
   plans?: number;
   /** A poste the member added on this plan (« Nouveau poste »): said under its quantity, « à la main ». */
-  manual?: boolean };
+  manual?: boolean; unit?: string | null; waitingUnit?: string | null };
 
 /** The sign of an item's state: validated once accepted, entered by hand, to decide, or failed. */
 export function itemDetailPosteSign(line: ItemDetailLine, decided: boolean): StateSignKind | null {
@@ -47,6 +56,8 @@ type Props = {
   note?: string | null;
   /** « Postes compatibles » (PostePreselection): what the plan pointed may go to, at the head of the list. */
   preselection?: ReactNode;
+  scopes?: ReactNode;
+  composer?: ReactNode;
   /** « Postes non trouvés (n) »: the review's items its analysis did not find, folded at the end. */
   notFound?: {
     count: number; open: boolean; rows: readonly ItemDetailPosteRow[]; firstItemId: string | null | undefined;
@@ -74,7 +85,7 @@ type Props = {
  * (ItemDetailEndColumn), which shares its height as its class `postesWindow` says.
  */
 export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, list, onListKey, onOpen, note, preselection, notFound, steps,
-  control, id, actions, icon }: Props) {
+  control, id, actions, icon, scopes, composer }: Props) {
   const { text: uiText } = useUiLanguage();
   const selected = rows.some((row) => row.itemId === itemId);
   // The keys that move: each decision button already shows its own key (« Écarter E »), so the hint does not repeat them.
@@ -96,6 +107,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
           ))}
         </p>
       )}>
+      {scopes}
       {note ? <p className="border-b border-border-subtle px-4 py-2 text-xs text-muted-foreground">{note}</p> : null}
       {preselection}
       {loading ? (
@@ -104,18 +116,24 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
       {showList ? (
         <ul ref={list} role="listbox" aria-label="Liste des postes" tabIndex={0} onKeyDown={onListKey}
           aria-keyshortcuts="ArrowUp ArrowDown Enter Escape V E I Q F2"
-          aria-activedescendant={selected ? `poste-detail-${itemId}` : undefined} className={styles.postes}>
+          aria-activedescendant={selected ? `poste-detail-${itemId}` : undefined} className={cn(styles.postes, composer && styles.composingList)}>
           {rows.map((row) => (
             <li key={row.itemId} id={`poste-detail-${row.itemId}`} role="option" aria-selected={row.itemId === itemId}
               title={`${row.label} - ${row.state}${row.manual ? " - ajouté à la main" : ""}${row.plans && row.plans > 1
                 ? ` - ${uiFill(uiText("total de {count} plans"), { count: row.plans })}` : ""}`}
               onClick={() => { if (row.itemId !== itemId) onOpen(row.itemId); list.current?.focus(); }}
               className={cn(workspaceContent.row, styles.posteRow, styles.twoLines, row.itemId === itemId && workspaceContent.rowSelected)}>
-              <span className={cn(styles.label, "font-medium text-foreground")}>{row.label}</span>
+              <span className="flex min-w-0 flex-1 items-start gap-1">
+                <UnitMark unit={row.unit ?? row.waitingUnit} />
+                <span className="min-w-0 text-start">
+                  <span className={cn(styles.label, "font-medium text-foreground")}>{row.label}</span>
+                  {row.waitingUnit ? <span className="block text-xs font-normal text-primary">À mesurer</span> : null}
+                </span>
+              </span>
               <span className="sr-only">{row.state}</span>
               <span className="flex flex-col items-end text-end">
-                <span className="typo-data">{row.quantity ?? "-"}</span>
-                {row.manual ? <span className="typo-meta" data-testid="poste-ajoute-a-la-main">à la main</span> : null}
+                <span className="typo-data">{row.quantity ?? row.waitingUnit ?? "-"}</span>
+                {row.manual && !row.waitingUnit ? <span className="typo-meta" data-testid="poste-ajoute-a-la-main">à la main</span> : null}
                 {row.plans && row.plans > 1 ? <span className="typo-meta"><UiText value="{count} plans" values={{ count: row.plans }} /></span> : null}
               </span>
               <span className={styles.sign}>{row.sign ? <StateSign kind={row.sign} /> : null}</span>
@@ -123,6 +141,7 @@ export function ItemDetailPostesPanel({ rows, itemId, count, loading, showList, 
           ))}
         </ul>
       ) : null}
+      {composer}
       {notFound && notFound.count > 0 ? (
         <details className="border-t border-border-subtle px-2 py-1" open={notFound.open}
           onToggle={(event) => notFound.onToggle(event.currentTarget.open)}>

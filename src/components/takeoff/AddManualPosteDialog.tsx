@@ -16,8 +16,9 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { userErrorMessage } from "@/lib/http/user-error-message";
 import { isTakeoffApiError } from "@/lib/takeoff/client-http";
-import { MANUAL_POSTE_UNITS } from "@/lib/takeoff/manual-poste-contracts";
-import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed, refreshPosteLists } from "@/lib/takeoff/manual-poste-client";
+import { PosteOnPlanForm, nearbyPostes } from "./PosteOnPlanForm";
+import { isManualPosteMeasuredUnit } from "@/lib/takeoff/manual-poste-contracts";
+import { createManualPoste, MANUAL_POSTE_UNANSWERED, readManualPosteAllowed, refreshPosteLists, reusePosteOnPlan } from "@/lib/takeoff/manual-poste-client";
 import { proposeManualPosteUnit } from "@/lib/takeoff/poste-unit-proposal";
 import { takeoffItemDetailHref } from "@/lib/takeoff/review-href";
 import { isTakeoffCountUnit } from "@/lib/takeoff/units";
@@ -47,22 +48,13 @@ type ItemListSnapshot = {
   } | null;
 };
 
-/**
- * The plan the dialog is opened on (the poste detail): its analysis. Where the server says that analysis is the plan's
- * current one (public.read_takeoff_manual_poste_allowed), the primary action is « Créer et pointer »: the poste added to
- * the list and counted by hand in that analysis (its manual answer), then shown and its pointing armed. Elsewhere the
- * dialog adds to the list only and says why in one line.
- */
+/** On a plan the same form lives in the list and hands the saved answer to the matching measuring tool. */
 export type ManualPostePlan = {
   jobId: string;
+  name?: string;
+  onPlan?: ReadonlySet<string>;
   onCreated: (created: { itemId: string; answerId: string; label: string }) => void;
 };
-
-/** Said when the plan shown cannot take the poste now: it joins the list and is read with the next analysis. */
-export const MANUAL_POSTE_LIST_ONLY_NOTE = "Ce plan n'a pas d'analyse publiée : le poste sera lu au prochain métré.";
-/** Said when the unit typed is not a count: only a poste counted in pieces is pointed on the plan. */
-export const MANUAL_POSTE_COUNT_UNIT_NOTE = `Seul un poste compté à la pièce (${MANUAL_POSTE_UNITS.join(", ")}) se pointe sur le plan : `
-  + "avec une autre unité, il est ajouté à la liste seulement.";
 
 /** Said under the unit while it is the one the poste's name proposes (proposeManualPosteUnit), until the member touches it. */
 export const MANUAL_POSTE_UNIT_PROPOSED_NOTE = "Proposée d'après le nom";
@@ -130,7 +122,6 @@ export function AddManualPosteDialog({
   onOpenChange: (open: boolean) => void;
   onAdded?: (added: AddedManualPoste) => void;
   onOpenPoste?: (itemId: string) => void;
-  /** Opened on a plan's analysis (the poste detail): « Créer et pointer » where that analysis takes the poste. */
   plan?: ManualPostePlan | null;
 }) {
   const { mutate } = useSWRConfig();
@@ -151,10 +142,7 @@ export function AddManualPosteDialog({
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [label, setLabel] = useState("");
-  // The unit the member typed or chose; until then (`unitTouched` false) it is the form's default (empty, « u » on a
-  // plan), and the unit the poste's name proposes takes its place, on a plan too: a length named so (« Tuyauterie PVC EU
-  // Ø125 ») is not counted, and the note says it is added to the list only. Focusing the field chooses nothing; a unit
-  // the member typed or picked is never replaced.
+  // Keep the operator's choice even if the designation changes later.
   const [unitValue, setUnitValue] = useState("");
   const [unitTouched, setUnitTouched] = useState(false);
   const [section, setSection] = useState("");
@@ -164,7 +152,13 @@ export function AddManualPosteDialog({
   const [diameter, setDiameter] = useState("");
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
-  // Whether the plan's analysis takes the poste (« Créer et pointer »): null while it is read, or without a plan.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const [readFailed, setReadFailed] = useState(false);
+  const [check, setCheck] = useState(0);
   const [planAllowed, setPlanAllowed] = useState<boolean | null>(null);
   const planJob = plan?.jobId ?? null;
 
@@ -209,25 +203,33 @@ export function AddManualPosteDialog({
     return () => controller.abort();
   }, [loadList, open, resetForm]);
 
-  // The plan's analysis, asked each time the dialog opens: a refused or failed read adds to the list only.
+  // A failed check is never permission to fall back silently to the list.
   useEffect(() => {
+    setReadFailed(false);
     setPlanAllowed(null);
     if (!open || !planJob) return;
     let current = true;
     readManualPosteAllowed(projectId, planJob).then(({ allowed }) => { if (current) setPlanAllowed(allowed); },
-      () => { if (current) setPlanAllowed(false); });
+      () => { if (current) setReadFailed(true); });
     return () => { current = false; };
-  }, [open, planJob, projectId]);
+  }, [check, open, planJob, projectId]);
   const pointing = Boolean(plan && planAllowed && snapshot?.current);
   const proposedUnit = unitTouched ? null : proposeManualPosteUnit(label);
-  const unit = proposedUnit ?? unitValue;
+  const unit = proposedUnit ?? (plan && !unitTouched && /^(?:ef|ecs|efs|eu|ev|ep|recs)\b.*[ø⌀]\s*\d/i.test(label.trim()) ? "m" : unitValue);
   const chooseUnit = (next: string) => {
     setUnitValue(next);
     setUnitTouched(true);
   };
-  const countedUnit = isTakeoffCountUnit(unit.trim());
+  const measurable = isTakeoffCountUnit(unit.trim()) || isManualPosteMeasuredUnit(unit.trim());
+  const suggestions = useMemo(() => pointing && snapshot?.current
+    ? nearbyPostes(snapshot.current.items, plan?.onPlan, label, unit) : [], [label, plan?.onPlan, pointing, snapshot, unit]);
+  const duplicate = suggestions.some(({ exact, item }) => exact && !basis.trim()
+    && (!section || item.sections?.at(-1)?.id === snapshot?.current?.items.find((it) => it.id === section)?.sections?.at(-1)?.id)
+    && (!network.trim() || network.trim() === item.qualifiers?.network)
+    && (!material.trim() || material.trim() === item.qualifiers?.material)
+    && (!diameter.trim() || diameter.trim() === item.qualifiers?.diameter));
 
-  const canFormRender = Boolean(!loading && !loadError && snapshot?.canWrite);
+  const canFormRender = Boolean(!loading && !loadError && snapshot?.canWrite && (!plan || planAllowed !== null));
   useEffect(() => {
     if (!open || !canFormRender) return;
     labelRef.current?.focus();
@@ -305,6 +307,7 @@ export function AddManualPosteDialog({
     }
 
     await refreshPosteLists(mutate, projectId);
+    if (!mounted.current) return;
 
     const opened = Boolean(openAfter && createdId && onOpenPoste);
     const openFailed = Boolean(openAfter && onOpenPoste && !createdId);
@@ -317,10 +320,9 @@ export function AddManualPosteDialog({
     }
   };
 
-  /** « Créer et pointer »: the poste and its manual answer in the plan's analysis, then shown with its pointing armed. */
-  const submitPointed = async () => {
+  const submitOnPlan = async (existing?: ItemListSnapshotItem) => {
     if (!plan || !snapshot?.canWrite || !snapshot.current || pending) return;
-    const trimmedLabel = label.trim();
+    const trimmedLabel = existing?.label ?? label.trim();
     if (!trimmedLabel) {
       setSubmitError("La désignation du poste est obligatoire.");
       labelRef.current?.focus();
@@ -331,9 +333,12 @@ export function AddManualPosteDialog({
     const qualifiers = Object.fromEntries(([["network", network.trim()], ["material", material.trim()],
       ["diameter", diameter.trim()]] as const).filter(([, value]) => value.length > 0));
     try {
-      const created = await createManualPoste(projectId, { intent_key: intent.current, job_id: plan.jobId, label: trimmedLabel,
+      const created = existing
+        ? await reusePosteOnPlan(projectId, existing.id, { job_id: plan.jobId, expected_revision: snapshot.current.revision })
+        : await createManualPoste(projectId, { intent_key: intent.current, job_id: plan.jobId, label: trimmedLabel,
         unit: unit.trim(), measurement_basis: basis.trim() || null, qualifiers, section_of_item_id: section || null });
       await refreshPosteLists(mutate, projectId);
+      if (!mounted.current) return;
       setPending(false);
       resetForm();
       onOpenChange(false);
@@ -341,10 +346,9 @@ export function AddManualPosteDialog({
     } catch (caught) {
       // A refusal is decided: the next tap is a new gesture. A lost answer keeps its key, never adding the poste twice.
       if (isTakeoffApiError(caught) && caught.status >= 400 && caught.status < 500) intent.current = crypto.randomUUID();
-      // A conflict may say the plan no longer takes it (a later analysis, a plan sent): ask again, so that « Créer et
-      // pointer » is offered only while it still holds.
       if (isTakeoffApiError(caught) && caught.status === 409) {
-        setPlanAllowed(await readManualPosteAllowed(projectId, plan.jobId).then(({ allowed }) => allowed, () => false));
+        setCheck((value) => value + 1);
+        await loadList();
       }
       setPending(false);
       setSubmitError(userErrorMessage(caught, MANUAL_POSTE_UNANSWERED));
@@ -353,11 +357,131 @@ export function AddManualPosteDialog({
 
   const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (pointing && countedUnit) void submitPointed();
-    else void submitPoste(false);
+    void submitPoste(false);
   };
 
   const sections = useMemo(() => (snapshot?.current ? sectionOptionsOf(snapshot.current.items) : []), [snapshot]);
+
+  const details = (
+    <>
+    <div className="space-y-2">
+      <Label htmlFor={unitId}>Unité (vide : à préciser)</Label>
+      <Input
+        id={unitId}
+        name="unit"
+        value={unit}
+        onChange={(event) => chooseUnit(event.target.value)}
+        maxLength={16}
+        placeholder="ex. m, m², u, Ft"
+        aria-describedby={proposedUnit ? unitNoteId : undefined}
+      />
+      {proposedUnit ? (
+        <p id={unitNoteId} className="text-xs text-muted-foreground" data-testid="poste-manuel-unite-proposee">
+          {MANUAL_POSTE_UNIT_PROPOSED_NOTE}
+        </p>
+      ) : null}
+      {!plan && (
+        <div className="flex flex-wrap items-center gap-2 pt-1" role="group" aria-label="Unités rapides">
+          {QUICK_UNITS.map((quick) => {
+            const active = unit.trim() === quick;
+            return (
+              <Button
+                key={quick}
+                type="button"
+                size="xs"
+                variant="outline"
+                className="pointer-coarse:min-h-11 pointer-coarse:px-4"
+                aria-pressed={active}
+                onClick={() => chooseUnit(quick)}
+              >
+                {quick}
+              </Button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+    {sections.length > 0 ? (
+      <div className="space-y-2">
+        <Label htmlFor={sectionId}>Section</Label>
+        <NativeSelect
+          id={sectionId}
+          name="section"
+          value={section}
+          onChange={(event) => setSection(event.target.value)}
+        >
+          <option value="">Postes ajoutés</option>
+          {sections.map((entry) => (
+            <option key={entry.itemId} value={entry.itemId}>{entry.label}</option>
+          ))}
+        </NativeSelect>
+      </div>
+    ) : null}
+
+    <div className="space-y-2">
+      <Label htmlFor={basisId}>Base de mesure</Label>
+      <Input
+        id={basisId}
+        name="basis"
+        value={basis}
+        onChange={(event) => setBasis(event.target.value)}
+        maxLength={300}
+        placeholder="ex. Au ml développé, à l'unité"
+      />
+    </div>
+
+    <Disclosure label="Précisions techniques (optionnel)">
+      <div className={plan ? "grid grid-cols-1 gap-4 @md:grid-cols-3" : "grid grid-cols-1 gap-4 sm:grid-cols-3"}>
+        <div className="space-y-2">
+          <Label htmlFor={networkId}>Réseau</Label>
+          <Input
+            id={networkId}
+            name="network"
+            value={network}
+            onChange={(event) => setNetwork(event.target.value)}
+            maxLength={120}
+            placeholder="ex. EF / ECS"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={materialId}>Matière</Label>
+          <Input
+            id={materialId}
+            name="material"
+            value={material}
+            onChange={(event) => setMaterial(event.target.value)}
+            maxLength={120}
+            placeholder="ex. Cuivre, PVC"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor={diameterId}>Diamètre</Label>
+          <Input
+            id={diameterId}
+            name="diameter"
+            value={diameter}
+            onChange={(event) => setDiameter(event.target.value)}
+            maxLength={120}
+            placeholder="ex. DN 20"
+          />
+        </div>
+      </div>
+    </Disclosure>
+
+    </>
+  );
+
+  if (plan) return open ? (
+    <PosteOnPlanForm planName={plan.name} input={labelRef} label={label}
+      onLabel={(next) => { setLabel(next); setSubmitError(null); }}
+      unit={unit} onUnit={chooseUnit} details={details} canWrite={Boolean(snapshot?.canWrite)}
+      loading={loading || planAllowed === null} allowed={pointing} pending={pending}
+      loadError={loadError ?? (readFailed ? "Impossible de vérifier le plan." : null)}
+      retry={() => { void loadList(); setCheck((value) => value + 1); }}
+      error={submitError} suggestions={suggestions} duplicate={duplicate}
+      onUse={(item) => void submitOnPlan(item)} onClose={() => onOpenChange(false)}
+      onSubmit={() => { if (pointing && measurable) void submitOnPlan(); else void submitPoste(false); }} />
+  ) : null;
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!pending) onOpenChange(next); }}>
@@ -412,115 +536,7 @@ export function AddManualPosteDialog({
                 />
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor={unitId}>Unité (vide : à préciser)</Label>
-                <Input
-                  id={unitId}
-                  name="unit"
-                  value={unit}
-                  onChange={(event) => chooseUnit(event.target.value)}
-                  maxLength={16}
-                  placeholder="ex. m, m², u, Ft"
-                  aria-describedby={proposedUnit ? unitNoteId : undefined}
-                />
-                {proposedUnit ? (
-                  <p id={unitNoteId} className="text-xs text-muted-foreground" data-testid="poste-manuel-unite-proposee">
-                    {MANUAL_POSTE_UNIT_PROPOSED_NOTE}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap items-center gap-2 pt-1" role="group" aria-label="Unités rapides">
-                  {QUICK_UNITS.map((quick) => {
-                    const active = unit.trim() === quick;
-                    return (
-                      <Button
-                        key={quick}
-                        type="button"
-                        size="xs"
-                        variant="outline"
-                        className="pointer-coarse:min-h-11 pointer-coarse:px-4"
-                        aria-pressed={active}
-                        onClick={() => chooseUnit(quick)}
-                      >
-                        {quick}
-                      </Button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {sections.length > 0 ? (
-                <div className="space-y-2">
-                  <Label htmlFor={sectionId}>Section</Label>
-                  <NativeSelect
-                    id={sectionId}
-                    name="section"
-                    value={section}
-                    onChange={(event) => setSection(event.target.value)}
-                  >
-                    <option value="">Postes ajoutés</option>
-                    {sections.map((entry) => (
-                      <option key={entry.itemId} value={entry.itemId}>{entry.label}</option>
-                    ))}
-                  </NativeSelect>
-                </div>
-              ) : null}
-
-              <div className="space-y-2">
-                <Label htmlFor={basisId}>Base de mesure</Label>
-                <Input
-                  id={basisId}
-                  name="basis"
-                  value={basis}
-                  onChange={(event) => setBasis(event.target.value)}
-                  maxLength={300}
-                  placeholder="ex. Au ml développé, à l'unité"
-                />
-              </div>
-
-              <Disclosure label="Précisions techniques (optionnel)">
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="space-y-2">
-                    <Label htmlFor={networkId}>Réseau</Label>
-                    <Input
-                      id={networkId}
-                      name="network"
-                      value={network}
-                      onChange={(event) => setNetwork(event.target.value)}
-                      maxLength={120}
-                      placeholder="ex. EF / ECS"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={materialId}>Matière</Label>
-                    <Input
-                      id={materialId}
-                      name="material"
-                      value={material}
-                      onChange={(event) => setMaterial(event.target.value)}
-                      maxLength={120}
-                      placeholder="ex. Cuivre, PVC"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor={diameterId}>Diamètre</Label>
-                    <Input
-                      id={diameterId}
-                      name="diameter"
-                      value={diameter}
-                      onChange={(event) => setDiameter(event.target.value)}
-                      maxLength={120}
-                      placeholder="ex. DN 20"
-                    />
-                  </div>
-                </div>
-              </Disclosure>
-
-              {plan && planAllowed === false ? (
-                <p className="text-sm text-muted-foreground" data-testid="poste-manuel-liste-seule">{MANUAL_POSTE_LIST_ONLY_NOTE}</p>
-              ) : null}
-              {pointing && !countedUnit ? (
-                <p className="text-sm text-muted-foreground" data-testid="poste-manuel-unite-comptee">{MANUAL_POSTE_COUNT_UNIT_NOTE}</p>
-              ) : null}
+              {details}
               {submitError ? <Alert variant="danger">{submitError}</Alert> : null}
             </DialogBody>
 
@@ -528,27 +544,15 @@ export function AddManualPosteDialog({
               <Button type="button" variant="outline" disabled={pending} onClick={() => onOpenChange(false)}>
                 Annuler
               </Button>
-              {pointing ? (
-                <>
-                  <Button type="button" variant="outline" disabled={pending} onClick={() => void submitPoste(false)}>
-                    Ajouter au métré
-                  </Button>
-                  <Button type="submit" disabled={pending || !countedUnit}>
-                    {pending ? "Création en cours…" : "Créer et pointer"}
-                  </Button>
-                </>
-              ) : (
-                <>
-                  {onOpenPoste ? (
-                    <Button type="button" variant="outline" disabled={pending} onClick={() => void submitPoste(true)}>
-                      {pending ? "Ajout en cours…" : "Ajouter et ouvrir le poste"}
-                    </Button>
-                  ) : null}
-                  <Button type="submit" disabled={pending || (Boolean(plan) && planAllowed === null)}>
-                    {pending ? "Ajout en cours…" : "Ajouter au métré"}
-                  </Button>
-                </>
-              )}
+              {onOpenPoste ? (
+                <Button type="button" variant="outline" disabled={pending} onClick={() => void submitPoste(true)}>
+                  {pending ? "Ajout en cours…" : "Ajouter et ouvrir le poste"}
+                </Button>
+              ) : null}
+              <Button type="submit" disabled={pending}>
+                {pending ? "Ajout en cours…" : "Ajouter au métré"}
+              </Button>
+
             </DialogFooter>
           </form>
         )}

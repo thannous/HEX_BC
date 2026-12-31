@@ -55,7 +55,7 @@ import { handAnalysisPlansSchema, handAnalysisRequestSchema, handAnalysisResultS
 import {
   manualPosteAllowedSchema,
   manualPosteRemovalPreviewSchema,
-  manualPosteRemovalRequestSchema,
+  manualPosteRemovalRequestSchema, usePosteOnPlanSchema,
   manualPosteRemovalResultSchema,
   manualPosteRequestSchema,
   manualPosteResultSchema,
@@ -795,6 +795,27 @@ const takeoffOperationsContracts: RouteContract[] = [
       schema: z.object({ ok: z.literal(true), data: manualPosteRemovalPreviewSchema }), io: "output",
     } }],
     extraErrors: [{ status: "404", description: "Poste ou affaire introuvable pour ce membre." }],
+  },
+  {
+    id: "reuse-affaire-takeoff-manual-poste",
+    method: "post",
+    path: "/api/affaires/{projectId}/takeoff/manual-postes/{itemId}",
+    summary: "Utiliser un poste existant sur le plan affiché",
+    description: "L’opérateur du métré ouvre la réponse du poste ou rattache un poste manuel sans réponse à l’analyse courante du plan. La liste et les quantités sont conservées. Répéter la demande ouvre la même réponse.",
+    tags: ["Takeoff"],
+    pathParameters: [
+      { name: "projectId", schema: uuidSchema, description: "Affaire cible." },
+      { name: "itemId", schema: uuidSchema, description: "Poste de la liste." },
+    ],
+    body: { schema: usePosteOnPlanSchema, description: "Analyse du plan et révision de la liste affichée." },
+    success: [{ status: "200", description: "Poste et réponse du plan. La réponse existait déjà si replayed vaut vrai.", schema: {
+      schemaName: "ApiTakeoffManualPosteResponse", schema: z.object({ ok: z.literal(true), data: manualPosteResultSchema }), io: "output",
+    } }],
+    extraErrors: [
+      { status: "404", description: "Analyse introuvable dans l’affaire." },
+      { status: "409", description: "Liste modifiée, lecture indisponible ou plan déjà envoyé." },
+      { status: "422", description: "Poste incompatible ou demande invalide." },
+    ],
   },
   {
     id: "remove-affaire-takeoff-manual-poste",

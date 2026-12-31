@@ -157,13 +157,13 @@ export function frame(values: Partial<ItemDetailPageFrame> = {}, reading: DrawnS
     overlay: null, listenTaps: () => () => undefined, bringOn: vi.fn(), symbols: { toggles: 0, report: () => undefined, barSlot: null }, ...values };
 }
 
-export type MountOptions = { frame?: ItemDetailPageFrame; retain?: HandMeasuresRetain | null; page?: number; showPage?: (page: number) => void;
+export type MountOptions = { armTrace?: boolean; onTraceArmed?: () => void; frame?: ItemDetailPageFrame; retain?: HandMeasuresRetain | null; page?: number; showPage?: (page: number) => void;
   target?: HandMeasuresTarget; marks?: CountMarksContextValue; children?: ReactNode };
 
 export function tree(client: PlanTracesClient, options: MountOptions, pageFrame: ItemDetailPageFrame) {
   const content = (
     <div data-workspace="">
-      <HandMeasuresScope projectId={PROJECT} target={options.target ?? target} page={options.page ?? 1} client={client}
+      <HandMeasuresScope armTrace={options.armTrace} onTraceArmed={options.onTraceArmed} projectId={PROJECT} target={options.target ?? target} page={options.page ?? 1} client={client}
         retain={options.retain ?? null} showPage={options.showPage ?? (() => undefined)}>
         <WorkspaceToolbar label="Outils du plan"><HandMeasuresToolbarTools /></WorkspaceToolbar>
         <HandMeasuresStrokeCard />

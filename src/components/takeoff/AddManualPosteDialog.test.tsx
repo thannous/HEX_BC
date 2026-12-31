@@ -286,7 +286,7 @@ describe("AddManualPosteButton & AddManualPosteDialog", () => {
 });
 
 // The poste detail's one dialog, opened on a plan (« Nouveau poste », 2026-12-09): where the server says the plan's
-// analysis takes the poste, its primary action is « Créer et pointer »; elsewhere it adds to the list and says why.
+// analysis takes the poste, its primary action is « Créer et mesurer »; elsewhere it adds to the list and says why.
 describe("AddManualPosteDialog on a plan", () => {
   const JOB = "44444444-4444-4444-8444-444444444444";
   const ANSWER = "55555555-5555-4555-8555-555555555555";
@@ -325,7 +325,7 @@ describe("AddManualPosteDialog on a plan", () => {
     const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
     stub(true, posted);
     const onCreated = openOnPlan();
-    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    const create = await screen.findByRole("button", { name: "Créer et mesurer" });
     expect(screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)").value).toBe("u");
     fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
     fireEvent.change(screen.getByLabelText("Section"), { target: { value: ITEM_1 } });
@@ -376,10 +376,10 @@ describe("AddManualPosteDialog on a plan", () => {
     expect(screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)").value).toBe("Ft");
   });
 
-  it("on a plan, fills the unit the name says over « u »: a length is added to the list, a name that says nothing keeps « u »", async () => {
+  it("on a plan, fills the unit the name says over « u »: a length can be drawn, a name that says nothing keeps « u »", async () => {
     stub(true, []);
     openOnPlan();
-    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    const create = await screen.findByRole("button", { name: "Créer et mesurer" });
     const label = screen.getByLabelText("Désignation du poste");
     const unit = screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)");
     expect(unit.value).toBe("u");
@@ -387,8 +387,8 @@ describe("AddManualPosteDialog on a plan", () => {
     fireEvent.change(label, { target: { value: "Tuyauterie PVC EU Ø125" } });
     expect(unit.value).toBe("ml");
     expect(unit).toHaveAccessibleDescription("Proposée d'après le nom");
-    expect(create).toBeDisabled();
-    expect(screen.getByTestId("poste-manuel-unite-comptee")).toBeVisible();
+    expect(create).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Longueur" })).toHaveAttribute("aria-pressed", "true");
     for (const [name, expected] of [["Carrelage grès", "m²"], ["Béton", "m³"], ["Lavabo", "u"], ["Peinture des portes", "u"]] as const) {
       fireEvent.change(label, { target: { value: name } });
       expect(unit.value).toBe(expected);
@@ -402,19 +402,19 @@ describe("AddManualPosteDialog on a plan", () => {
     const user = userEvent.setup();
     stub(true, []);
     openOnPlan();
-    await screen.findByRole("button", { name: "Créer et pointer" });
+    await screen.findByRole("button", { name: "Créer et mesurer" });
     const label = screen.getByLabelText("Désignation du poste");
     const unit = screen.getByLabelText<HTMLInputElement>("Unité (vide : à préciser)");
     await user.click(label);
     await user.type(label, "Tuyauterie PVC EU Ø125");
     expect(unit.value).toBe("ml");
-    // Tab into the unit: the proposal is what it shows, focus changes nothing.
-    await user.tab();
+    await user.click(screen.getByText(/^Précisions ·/));
+    await user.click(unit);
     expect(unit).toHaveFocus();
     expect(unit.value).toBe("ml");
     expect(unit).toHaveAccessibleDescription("Proposée d'après le nom");
     // Back to the name without choosing: the proposal still follows it.
-    await user.tab({ shift: true });
+    await user.click(label);
     await user.clear(label);
     await user.type(label, "Lavabo");
     expect(unit.value).toBe("u");
@@ -426,24 +426,47 @@ describe("AddManualPosteDialog on a plan", () => {
     await user.type(unit, "ens");
     expect(unit.value).toBe("ens");
     expect(screen.queryByTestId("poste-manuel-unite-proposee")).toBeNull();
-    await user.tab({ shift: true });
+    await user.click(label);
     await user.clear(label);
     await user.type(label, "Carrelage grès");
     expect(unit.value).toBe("ens");
   });
 
-  it("asks a counted unit to point the poste, and adds to the list only with another one", async () => {
+  it.each([["Longueur", "m"], ["Surface", "m²"], ["Pièce", "u"]])("creates %s on the current plan in a single request", async (kind, unit) => {
     const posted: Array<{ url: string; body: Record<string, unknown> }> = [];
     stub(true, posted);
-    openOnPlan();
-    const create = await screen.findByRole("button", { name: "Créer et pointer" });
-    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Gaine (fictive)" } });
-    fireEvent.click(within(screen.getByRole("group", { name: "Unités rapides" })).getByRole("button", { name: "ml" }));
+    const created = openOnPlan();
+    const create = await screen.findByRole("button", { name: "Créer et mesurer" });
+    fireEvent.click(screen.getByRole("button", { name: kind }));
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Tube fictif" } });
+    fireEvent.click(create);
+    fireEvent.click(create);
+    await waitFor(() => expect(created).toHaveBeenCalledTimes(1));
+    expect(posted).toEqual([{ url: `/api/affaires/${PROJECT_ID}/takeoff/manual-postes`,
+      body: expect.objectContaining({ job_id: JOB, label: "Tube fictif", unit }) }]);
+  });
+
+  it("offers a similar manual item and reuses an exact match without making a duplicate", async () => {
+    const posted: unknown[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "POST") {
+        posted.push({ url: String(input), body: JSON.parse(String(init.body)) });
+        return Response.json({ ok: true, data: { item_id: ITEM_1, answer_id: ANSWER, list_revision: 3, replayed: true } });
+      }
+      if (String(input).includes("?analyse=")) return Response.json({ ok: true, data: { allowed: true } });
+      return Response.json(snapshot({ items: ["ECS cuisine 18", "ecs cui 18 essai", "ECS cuisine 22"].map((label, index) =>
+        ({ id: index ? ITEM_2 + index : ITEM_1, label, expectedUnit: "ml", origin: { kind: "manual" } })) }));
+    }));
+    const done = openOnPlan();
+    const create = await screen.findByRole("button", { name: "Créer et mesurer" });
+    fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "ECS cuisine Ø18" } });
+    expect(screen.getByText(/2 postes proches/)).toBeVisible();
+    expect(screen.queryByText(/cuisine 22/)).toBeNull();
     expect(create).toBeDisabled();
-    expect(screen.getByTestId("poste-manuel-unite-comptee")).toHaveTextContent("Seul un poste compté à la pièce");
-    fireEvent.click(screen.getByRole("button", { name: "Ajouter au métré" }));
-    await waitFor(() => expect(posted).toHaveLength(1));
-    expect(posted[0]!.url).toBe(`/api/affaires/${PROJECT_ID}/takeoff/item-list/items`);
+    fireEvent.click(screen.getByRole("button", { name: /ECS cuisine 18.*Utiliser/ }));
+    await waitFor(() => expect(done).toHaveBeenCalledWith({ itemId: ITEM_1, answerId: ANSWER, label: "ECS cuisine 18" }));
+    expect(posted).toEqual([{ url: `/api/affaires/${PROJECT_ID}/takeoff/manual-postes/${ITEM_1}`,
+      body: { expected_revision: 3, job_id: JOB } }]);
   });
 
   it("says in one line why a plan without a published analysis only adds to the list", async () => {
@@ -451,14 +474,14 @@ describe("AddManualPosteDialog on a plan", () => {
     stub(false, posted);
     openOnPlan();
     expect(await screen.findByTestId("poste-manuel-liste-seule"))
-      .toHaveTextContent("Ce plan n'a pas d'analyse publiée : le poste sera lu au prochain métré.");
-    expect(screen.queryByRole("button", { name: "Créer et pointer" })).toBeNull();
+      .toHaveTextContent("Retrouvez-le dans « Toute l’affaire ».");
+    expect(screen.queryByRole("button", { name: "Créer et mesurer" })).toBeNull();
     fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
-    fireEvent.click(screen.getByRole("button", { name: "Ajouter au métré" }));
+    fireEvent.click(screen.getByRole("button", { name: "Ajouter à la liste de l’affaire" }));
     await waitFor(() => expect(posted).toHaveLength(1));
     expect(posted[0]!.url).toBe(`/api/affaires/${PROJECT_ID}/takeoff/item-list/items`);
   });
-  it("asks again after a conflict and stops offering « Créer et pointer » once the plan no longer takes the poste", async () => {
+  it("asks again after a conflict and stops offering « Créer et mesurer » once the plan no longer takes the poste", async () => {
     let allowed = true;
     const posted: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -472,13 +495,13 @@ describe("AddManualPosteDialog on a plan", () => {
         message: "Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan." } }, { status: 409 });
     }));
     const onCreated = openOnPlan();
-    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    const create = await screen.findByRole("button", { name: "Créer et mesurer" });
     fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
     fireEvent.click(create);
+    expect(await screen.findByTestId("poste-manuel-liste-seule")).toBeInTheDocument();
     expect(await screen.findByText("Une lecture plus récente de ce plan existe : ajoutez le poste depuis la dernière analyse du plan."))
       .toBeInTheDocument();
-    expect(await screen.findByTestId("poste-manuel-liste-seule")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Créer et pointer" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Créer et mesurer" })).toBeNull();
     expect(screen.getByLabelText<HTMLInputElement>("Désignation du poste").value).toBe("Siphon de sol");
     expect(posted).toEqual([`/api/affaires/${PROJECT_ID}/takeoff/manual-postes`]);
     expect(onCreated).not.toHaveBeenCalled();

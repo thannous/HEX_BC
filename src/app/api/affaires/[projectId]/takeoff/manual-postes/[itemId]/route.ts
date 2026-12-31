@@ -1,6 +1,7 @@
 import { badRequest, ok, toErrorResponse, unprocessableEntity } from "@/lib/http/api-response";
 import { parseJsonBody, uuidRouteParamsOr404 } from "@/lib/http/request";
-import { manualPosteRemovalRequestSchema } from "@/lib/takeoff/manual-poste-contracts";
+import { reusePosteOnPlan } from "@/lib/takeoff/manual-poste-server";
+import { manualPosteRemovalRequestSchema, usePosteOnPlanSchema } from "@/lib/takeoff/manual-poste-contracts";
 import { readManualPosteRemoval, removeManualPoste } from "@/lib/takeoff/manual-poste-removal-server";
 
 type Context = { params: Promise<{ projectId: string; itemId: string }> };
@@ -22,6 +23,18 @@ export async function DELETE(request: Request, { params }: Context) {
     const body = manualPosteRemovalRequestSchema.safeParse(await parseJsonBody(request, badRequest));
     if (!body.success) throw unprocessableEntity("Suppression invalide.", undefined, "VALIDATION_ERROR");
     return ok(await removeManualPoste(projectId, itemId, body.data));
+  } catch (error) {
+    return toErrorResponse(error);
+  }
+}
+
+/** « Utiliser » opens the existing poste on this plan, without creating a second poste. */
+export async function POST(request: Request, { params }: Context) {
+  try {
+    const { projectId, itemId } = await uuidRouteParamsOr404(params, "Poste introuvable.", "projectId", "itemId");
+    const body = usePosteOnPlanSchema.safeParse(await parseJsonBody(request, badRequest));
+    if (!body.success) throw unprocessableEntity("Rattachement invalide.", undefined, "VALIDATION_ERROR");
+    return ok(await reusePosteOnPlan(projectId, itemId, body.data));
   } catch (error) {
     return toErrorResponse(error);
   }

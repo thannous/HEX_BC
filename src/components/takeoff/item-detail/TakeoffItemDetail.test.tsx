@@ -1204,7 +1204,7 @@ describe("the counted marks of the item", () => {
   });
 
   // « Nouveau poste » (2026-12-09): the poste created on the plan is the one the detail shows next, on the same sheet.
-  it("opens one « Ajouter un poste » dialog from the end rail and from « Repères du poste », and points the poste created", async () => {
+  it("opens the same inline form from the end rail and from « Repères du poste », and points the poste created", async () => {
     const created = "b0000000-0000-4000-8000-0000000000f1";
     const answerId = basinLine.readings[0]!.answer!.answerId;
     const posted: unknown[] = [];
@@ -1227,22 +1227,25 @@ describe("the counted marks of the item", () => {
     }));
     open(address({ planKey: PLAN_RDC, jobId: JOB_RDC, page: 2, answerId }));
     await settle();
-    // The rail's button and the marks' one open the same dialog, on this plan.
+    // The rail and the marks open the same form on this plan.
     fireEvent.click(rail("Fenêtres").getByRole("button", { name: "Nouveau poste" }));
-    expect(await screen.findByRole("button", { name: "Créer et pointer" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Annuler" }));
+    expect(await screen.findByRole("button", { name: "Créer et mesurer" })).toBeInTheDocument();
+    const panel = screen.getByRole("region", { name: "Liste des postes" });
+    expect(within(panel).getByRole("form", { name: "Nouveau poste" })).toBeVisible();
+    fireEvent.click(within(panel).getByRole("button", { name: "Annuler" }));
     await settle();
     openMarks();
     const fromMarks = await waitFor(() => screen.getAllByRole("button", { name: "Nouveau poste" })
-      .find((button) => !button.closest("[role=toolbar]")) ?? Promise.reject(new Error("« Nouveau poste » des repères absent")));
+      .find((button) => !button.closest("[role=toolbar]") && !panel.contains(button)) ?? Promise.reject(new Error("« Nouveau poste » des repères absent")));
     fireEvent.click(fromMarks);
-    const create = await screen.findByRole("button", { name: "Créer et pointer" });
+    const create = await screen.findByRole("button", { name: "Créer et mesurer" });
     fireEvent.change(screen.getByLabelText("Désignation du poste"), { target: { value: "Siphon de sol" } });
     await act(async () => {
       fireEvent.click(create);
     });
     await settle();
     expect(posted).toEqual([expect.objectContaining({ job_id: JOB_RDC, label: "Siphon de sol", unit: "u" })]);
+    expect(new URL(here(), "https://app.test").searchParams.get("postePlan")).toBe(PLAN_RDC);
     const shown = readItemDetailAddress(new URL(here(), "https://app.test").searchParams);
     expect(shown.kind === "detail" ? { itemId: shown.address.itemId, planKey: shown.address.planKey, page: shown.address.page } : null)
       .toEqual({ itemId: created, planKey: PLAN_RDC, page: 2 });
