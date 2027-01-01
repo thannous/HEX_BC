@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { createClient } from "@supabase/supabase-js";
+import { createArmyCiAccount } from "./tester-army/ci-account";
 import { compactPhaseArchives } from "./tester-army/ci-archive-copies";
 import { selectBusinessCorpus } from "./tester-army/business-corpus-selection";
 
@@ -489,10 +490,7 @@ async function runOwnedApplication(local: SupabaseEnvironment) {
     provisioning.failed = { step, detail };
     return new SafeDiagnosticError(`${summary} [step ${step}: ${detail}]`);
   };
-  const email = `army-ci-${randomUUID()}@example.test`;
-  // TesterArmy masks any 8 characters in a row a text shares with the password: beginning it like the journeys' own names
-  // (« ARMY-<time> ») masked those names in the reports and downloads of a run in 4,096 (#1667).
-  const password = `${randomUUID()}-Aa1!`;
+  const { email, password } = createArmyCiAccount();
   rememberSecret(email, password);
   const { data: user, error: userError } = await admin.auth.admin.createUser({ email, password, email_confirm: true });
   if (userError || !user.user) throw provisioningFailure("create account", "Could not create the local ARMY account.", userError);
