@@ -1,4 +1,5 @@
-import { coverAmount, headings, rowValues, validate, visibleRows } from "@/components/estimate-document/CommercialEstimateDocument";
+import { coverAmount, headings, rowCells, validate, visibleRows } from "@/components/estimate-document/CommercialEstimateDocument";
+import { DOCUMENT_MENTIONS, type DocumentMention } from "@/lib/estimates/document-mention";
 import { estimateDocumentRowText } from "@/components/estimate-document/EstimateDocumentTableRows";
 import { computeEstimateV3Breakdown, projectEstimateV3Snapshot } from "@/lib/estimates/engine-v3";
 import { buildDpgfClientRows, DPGF_CLIENT_COLUMNS } from "@/lib/estimates/dpgf-client-export";
@@ -151,9 +152,15 @@ export async function computeDocumentReference(family: V3FamilySpec): Promise<Re
     const model = validate({ contract: contractOf(data), layout: data.layout, terms: null });
     const columns = headings(data.layout);
     const html = estimateDocumentRowText({ ...data, currency: "EUR", v3LinesById: data.v3.linesById, includedKits: fullyIncludedKitIds(items) });
+    const designation = (title: string, mention?: DocumentMention) =>
+      mention ? `${DOCUMENT_MENTIONS[mention].label} ${title}` : title;
     return {
-      pdf: table(columns, visibleRows(model).map((row) => rowValues(row, model))),
-      html: table(columns, html.map((row) => [row.kind === "section" && row.number ? `${row.number} ${row.title}` : row.title,
+      pdf: table(columns, visibleRows(model).map((row) => {
+        const { values, mention } = rowCells(row, model);
+        return [designation(values[0]!, mention), ...values.slice(1)];
+      })),
+      html: table(columns, html.map((row) => [row.kind === "line" ? designation(row.title, row.mention)
+        : row.number ? `${row.number} ${row.title}` : row.title,
         ...(row.kind === "line" ? [row.quantity, row.unit] : ["", ""]), ...row.prices, row.total])),
       cover: plainSpaces(coverAmount(model.contract)),
     };

@@ -16,10 +16,11 @@ import {
 import { formatCurrency } from "@/lib/money";
 
 import {
-  coverAmount, formatDate, headings, preliminarySummary, rowValues, termsReview, validate, visibleRows,
+  coverAmount, formatDate, headings, preliminarySummary, rowCells, termsReview, validate, visibleRows,
   type CommercialEstimateDocumentProps,
 } from "./CommercialEstimateDocument";
 import { PreliminaryNotice } from "./PreliminaryNotice";
+import { DocumentDesignation } from "./DocumentDesignation";
 
 type FooterRow = { label: string; amount: string; emphasis?: EstimateV3FooterRow["emphasis"] };
 
@@ -116,10 +117,15 @@ export function CommercialEstimateDocument(input: CommercialEstimateDocumentProp
       <div className="overflow-x-auto"><table className="mb-5 w-full text-sm">
         <thead className="bg-brand-blue text-white"><tr>{headings(layout).map((label, index) =>
           <th key={label} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}>{label}</th>)}</tr></thead>
-        <tbody>{visibleRows(model).map((row) => <tr key={row.id} className={row.kind === "section" ? "bg-surface-subtle font-bold" : "border-b border-border"}>
-          {rowValues(row, model).map((value, index) => <td key={index} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}
-            style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>{index === 0 ? offerText(value) : value}</td>)}
-        </tr>)}</tbody>
+        <tbody>{visibleRows(model).map((row) => {
+          const { values, mention } = rowCells(row, model);
+          return <tr key={row.id} className={row.kind === "section" ? "bg-surface-subtle font-bold" : "border-b border-border"}>
+            {values.map((value, index) => <td key={index} className={`px-3 ${padding} ${index === 0 ? "text-left" : "text-right"}`}
+              style={index === 0 ? { paddingLeft: 12 + row.depth * 14 } : undefined}>
+              {index === 0 ? <DocumentDesignation title={offerText(value)} mention={mention} /> : value}
+            </td>)}
+          </tr>;
+        })}</tbody>
       </table></div>
       <OfferConditions templateA={templateA} limits={limits} preliminary={preliminary} newPage={layout.conditionsPlacement === "new_page"} />
       <div className="mb-5 grid gap-3 sm:grid-cols-2 print:grid-cols-2 print:break-inside-avoid">

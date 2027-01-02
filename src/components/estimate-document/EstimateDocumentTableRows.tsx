@@ -7,7 +7,8 @@ import {
   type EstimateDocumentV3Line,
   type EstimateItem,
 } from "@/lib/estimates/prepare-estimate-document-data";
-import { isPoseOnlyLine, poseOnlyDesignation } from "@/lib/estimates/line-nature";
+import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
+import { documentLine, type DocumentMention } from "@/lib/estimates/document-mention";
 import { ESTIMATE_V3_STATUS_DOCUMENT_LABELS } from "@/lib/estimates/v3-document-presentation";
 import { type SectionTotals } from "@/lib/estimate-calculations";
 import {
@@ -29,7 +30,7 @@ export type DocumentRowText = {
   total: string | null;
 } & (
   | { kind: "section"; number: string | null }
-  | { kind: "line"; quantity: string; unit: string }
+  | { kind: "line"; quantity: string; unit: string; mention?: DocumentMention }
 );
 
 type EstimateDocumentTableRowsProps = {
@@ -70,7 +71,7 @@ export function estimateDocumentRowText({
   const result: DocumentRowText[] = [];
   for (const { item, depth } of rows) {
     if (hidden.has(item.id)) continue;
-    const title = offerText(resolveTitle(item));
+    const title = resolveTitle(item);
     if (item.item_type === "section") {
       const included = includedKits?.has(item.id);
       const subtotals = layout.showSectionSubtotals || isKitSection(item);
@@ -78,7 +79,7 @@ export function estimateDocumentRowText({
       result.push({
         kind: "section",
         depth,
-        title,
+        title: offerText(title),
         number: layout.showNumbering ? numberingById[item.id] || null : null,
         prices: layout.priceMode === "unit_and_total" ? ["-"]
           : layout.priceMode === "fo_mo_and_total" ? included ? ["-", "-"] : [
@@ -95,20 +96,22 @@ export function estimateDocumentRowText({
     // status in place of the amount if the line was not priced.
     const v3 = v3LinesById?.[item.id];
     const unpriced = v3 && v3.pricingStatus !== "priced";
+    const line = documentLine(title, v3?.pricingStatus, isPoseOnlyLine(item));
     const split = lineSplitsById[item.id];
-    const amount = (cents: number) => unpriced ? "-" : formatCurrency(cents, currency);
+    const amount = (cents: number) => unpriced ? line.emptyCell : formatCurrency(cents, currency);
     result.push({
       kind: "line",
       depth,
-      title: isPoseOnlyLine(item) ? poseOnlyDesignation(title) : title,
-      quantity: item.quantity !== null && Number.isFinite(item.quantity) ? QUANTITY_FORMAT.format(item.quantity) : "-",
-      unit: v3 ? v3.unitLabel ?? "-" : item.description?.trim() || "-",
+      title: offerText(line.title),
+      mention: line.mention,
+      quantity: item.quantity !== null && Number.isFinite(item.quantity) ? QUANTITY_FORMAT.format(item.quantity) : line.emptyCell,
+      unit: v3 ? v3.unitLabel ?? line.emptyCell : item.description?.trim() || "-",
       prices: layout.priceMode === "unit_and_total"
         ? [amount(lineUnitPriceHtById[item.id] ?? item.pu_ht_cents ?? 0)]
         : layout.priceMode === "fo_mo_and_total"
           ? [amount(split?.foTotalCents ?? item.line_total_ht_cents ?? 0), amount(split?.moTotalCents ?? 0)]
           : [],
-      total: unpriced ? ESTIMATE_V3_STATUS_DOCUMENT_LABELS[v3.pricingStatus]
+      total: unpriced ? line.unpricedTotal
         : formatCurrency(split?.totalHtCents ?? item.line_total_ht_cents ?? 0, currency),
     });
   }
@@ -117,7 +120,7 @@ export function estimateDocumentRowText({
 
 export function documentColumns(rows: readonly DocumentRowText[]): DocumentColumns {
   const columns: DocumentColumns = {
-    depth: [], title: [], quantity: [], unit: [], total: [], sections: {},
+    depth: [], title: [], quantity: [], unit: [], total: [], sections: {}, mentions: {},
     prices: (rows[0]?.prices ?? []).map(() => []),
   };
   for (let index = 0; index < rows.length; index++) {
@@ -130,6 +133,7 @@ export function documentColumns(rows: readonly DocumentRowText[]): DocumentColum
       columns.quantity.push("-");
       columns.unit.push("-");
     } else {
+      if (row.mention) columns.mentions[index] = row.mention;
       columns.quantity.push(row.quantity);
       columns.unit.push(row.unit);
     }
