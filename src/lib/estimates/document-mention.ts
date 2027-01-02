@@ -1,12 +1,14 @@
+import { DESIGN_TOKENS } from "@/lib/design-tokens";
+import { BUSINESS_DOCUMENT_THEME } from "@/lib/documents/document-theme";
+import type { EstimateLinePricingStatus } from "@/lib/units/normalize";
 import { POSE_ONLY_MENTION } from "./line-nature";
 import { ESTIMATE_V3_STATUS_DOCUMENT_LABELS } from "./v3-document-presentation";
-import type { EstimateLinePricingStatus } from "@/lib/units/normalize";
 
 /** Couleurs d'impression sur papier blanc, dont l'ambre de la colonne MO. */
 export const DOCUMENT_MENTIONS = {
-  pose_only: { label: POSE_ONLY_MENTION, color: "#92400e" },
-  for_memory: { label: ESTIMATE_V3_STATUS_DOCUMENT_LABELS.for_memory.toUpperCase(), color: "#475569" },
-  out_of_scope: { label: ESTIMATE_V3_STATUS_DOCUMENT_LABELS.out_of_scope.toUpperCase(), color: "#b42318" },
+  pose_only: { label: POSE_ONLY_MENTION, color: DESIGN_TOKENS.warning },
+  for_memory: { label: ESTIMATE_V3_STATUS_DOCUMENT_LABELS.for_memory.toUpperCase(), color: BUSINESS_DOCUMENT_THEME.colors.muted },
+  out_of_scope: { label: ESTIMATE_V3_STATUS_DOCUMENT_LABELS.out_of_scope.toUpperCase(), color: DESIGN_TOKENS.danger },
 };
 
 export type DocumentMention = keyof typeof DOCUMENT_MENTIONS;
