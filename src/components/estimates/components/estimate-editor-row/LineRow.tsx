@@ -66,9 +66,11 @@ import { siteCostLabelOf, V3SiteCostDialog } from "@/components/estimates/v3/V3S
 import dynamic from "next/dynamic";
 import { isKitArticleLine } from "@/lib/estimates/kit-price-sources";
 import { V3PuCell } from "@/components/estimates/v3/V3PuCell";
-import { isPoseOnlyLine } from "@/lib/estimates/line-nature";
+import { isPoseOnlyLine, resolveEstimateLineNature } from "@/lib/estimates/line-nature";
+import { documentLine } from "@/lib/estimates/document-mention";
+import { designationText } from "@/components/estimate-document/DocumentDesignation";
 import type { EstimateV3ShownLine } from "@/lib/estimates/v3-frozen-amounts";
-import { readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
+import { isEstimateV3PricingStatus, readEstimateV3LineMargin } from "@/lib/estimates/v3-editor";
 import {
   useEstimateV3IsActive,
   useEstimateV3IsFrozen,
@@ -351,6 +353,14 @@ export function LineRow({
   const [siteCostOpen, setSiteCostOpen] = useState(false); // TI-541 : formulaire du coût chantier, hors du menu « … ».
   const isV3 = useEstimateV3IsActive(); // Lot 2, sous-lot 2.6 : cellules v3 déléguées (V3LineCells).
   const isV3Frozen = useEstimateV3IsFrozen();
+  const status = isV3 && isEstimateV3PricingStatus(item.pricing_status) ? item.pricing_status : undefined;
+  const presentedTitle = documentLine(titleValue, status, isPoseOnlyLine(item));
+  const note = status === "for_memory" || status === "out_of_scope";
+  // Après ajout d’heures, la nature peut passer automatiquement à « Fournitures + pose ».
+  // Une mention contradictoire du titre doit alors rester visible et modifiable.
+  const conflict = presentedTitle.mention === "supply_only" && resolveEstimateLineNature(item) !== "supply_only";
+  const displayTitle = designationText(conflict ? titleValue : presentedTitle.title);
+  const showTitleOverlay = displayTitle !== titleValue && !!presentedTitle.title;
 
   const referenceWarning = selectedReferenceWarning(item, isV3 ? 3 : 1, item.selected_reference_price);
   const treeConnectorSegments = buildTreeConnectorSegments(treeConnectorMeta);
@@ -623,43 +633,48 @@ export function LineRow({
               style={referenceWarning || (item.selected_supplier_price_id && !isSupplierColumnVisible)
                 ? { flexDirection: "column", alignItems: "stretch" } : undefined}
             >
-              <input
-                className="estimate-input estimate-input--title text-ellipsis focus:text-clip"
-                ref={titleEditorProps.ref}
-                tabIndex={titleEditorProps.tabIndex}
-                value={titleValue}
-                title={titleValue}
-                aria-describedby={linePath ? catalogueListboxId + "-path" : undefined}
-                disabled={isReadOnly}
-                data-testid="estimate-line-title-input"
-                placeholder="Obligatoire"
-                onFocus={(event) => {
-                  handleLineTitleFocus(event);
-                  if (titleValue === "Nouvelle ligne") {
-                    event.currentTarget.select();
+              <div className="estimate-line-title">
+                <input
+                  className="estimate-input estimate-input--title text-ellipsis focus:text-clip"
+                  ref={titleEditorProps.ref}
+                  tabIndex={titleEditorProps.tabIndex}
+                  value={titleValue}
+                  title={titleValue}
+                  aria-describedby={linePath ? catalogueListboxId + "-path" : undefined}
+                  disabled={isReadOnly}
+                  data-testid="estimate-line-title-input"
+                  placeholder="Obligatoire"
+                  onFocus={(event) => {
+                    handleLineTitleFocus(event);
+                    if (titleValue === "Nouvelle ligne") {
+                      event.currentTarget.select();
+                    }
+                  }}
+                  onClick={(event) => {
+                    if (titleValue === "Nouvelle ligne") {
+                      event.currentTarget.select();
+                    }
+                  }}
+                  onKeyDown={handleLineTitleKeyDown}
+                  onChange={(event) => onTitleDraftChange(event.target.value)}
+                  onBlur={handleLineTitleBlur}
+                  role="combobox"
+                  aria-autocomplete="list"
+                  aria-expanded={showCatalogueSuggestions}
+                  aria-controls={
+                    showCatalogueSuggestions ? catalogueListboxId : undefined
                   }
-                }}
-                onClick={(event) => {
-                  if (titleValue === "Nouvelle ligne") {
-                    event.currentTarget.select();
+                  aria-activedescendant={
+                    showCatalogueSuggestions &&
+                    catalogueSuggestions[activeCatalogueSuggestionIndex]
+                      ? `${catalogueListboxId}-option-${activeCatalogueSuggestionIndex}`
+                      : undefined
                   }
-                }}
-                onKeyDown={handleLineTitleKeyDown}
-                onChange={(event) => onTitleDraftChange(event.target.value)}
-                onBlur={handleLineTitleBlur}
-                role="combobox"
-                aria-autocomplete="list"
-                aria-expanded={showCatalogueSuggestions}
-                aria-controls={
-                  showCatalogueSuggestions ? catalogueListboxId : undefined
-                }
-                aria-activedescendant={
-                  showCatalogueSuggestions &&
-                  catalogueSuggestions[activeCatalogueSuggestionIndex]
-                    ? `${catalogueListboxId}-option-${activeCatalogueSuggestionIndex}`
-                    : undefined
-                }
-              />
+                />
+                {showTitleOverlay ? (
+                  <span aria-hidden="true" className="estimate-line-title__preview">{displayTitle}</span>
+                ) : null}
+              </div>
               <LineSalesButton item={item} />
               {linePath && <span hidden id={catalogueListboxId + "-path"}>{linePath}</span>}
               {vertical && <Link href={verticalProofLinks(vertical).rubrique} className="text-xs underline">Liaisons verticales</Link>}
@@ -708,12 +723,12 @@ export function LineRow({
                 </button>
               ) : null}
             </div>
-            <EstimateLineNatureSelect
+            {!note && <EstimateLineNatureSelect
               item={item}
               navigationRowId={titleCell.rowId}
               isReadOnly={isReadOnly}
               onPatchItem={onPatchItem}
-            />
+            />}
             <div className="estimate-line-designation__support">
               <LineStateBadges {...badgeProps} compact />
             </div>

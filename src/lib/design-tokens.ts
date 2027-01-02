@@ -38,6 +38,18 @@ export const DESIGN_TOKENS = {
   infoSubtle: "#eff6ff",
   infoBorder: "#bfdbfe",
   violet: "#6d28d9",
+  estimateFo: "#582687",
+  estimateFoBg: "#ece6f2",
+  estimateFoEdge: "#a683c6",
+  estimateMo: "#114f9c",
+  estimateMoBg: "#e7f4f7",
+  estimateMoEdge: "#6398d5",
+  estimateMemo: "#495968",
+  estimateMemoBg: "#f4f6f8",
+  estimateMemoEdge: "#9cabb9",
+  estimateExcluded: "#a22725",
+  estimateExcludedBg: "#fff5f4",
+  estimateExcludedEdge: "#db8c89",
 } as const;
 
 export type DesignToken = keyof typeof DESIGN_TOKENS;

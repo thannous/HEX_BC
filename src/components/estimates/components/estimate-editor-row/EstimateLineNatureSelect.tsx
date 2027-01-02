@@ -6,6 +6,7 @@ import {
   selectableEstimateLineNatures,
   type EstimateLineNature,
 } from "@/lib/estimates/line-nature";
+import { SUPPLY_ONLY_MENTION, SUPPLY_ONLY_PREFIX } from "@/lib/estimates/document-mention";
 import { useEstimateV3IsActive } from "@/components/estimates/v3/V3LineCells";
 import type {
   EstimateItem,
@@ -33,14 +34,20 @@ export function EstimateLineNatureSelect({
   const printsPoseOnly = useEstimateV3IsActive();
   const descriptionId = `estimate-line-nature-description-${item.id}`;
   const hasLegacyLaborNature = printsPoseOnly && selectedNature === "labor_only";
-  const label = ESTIMATE_LINE_NATURE_LABELS[selectedNature];
+  const printedSupply = printsPoseOnly && item.title.startsWith(SUPPLY_ONLY_PREFIX);
+  const conflict = printedSupply && selectedNature !== "supply_only";
+  const label = printedSupply && !conflict ? SUPPLY_ONLY_MENTION : ESTIMATE_LINE_NATURE_LABELS[selectedNature];
+  const tone = selectedNature === "pose_only" || (selectedNature === "supply_only" && printedSupply) ? selectedNature : undefined;
+  const warning = conflict ? "Le titre indique FOURNITURE SEULE alors que la nature prévoit de la pose." : undefined;
   const lineLabel = item.title || "sans titre";
 
   if (isReadOnly) {
     return (
       <span
         className="estimate-line-nature-picker estimate-line-nature-picker--readonly"
-        title={`${label} - nature de ligne en lecture seule.`}
+        data-nature={tone}
+        data-conflict={conflict || undefined}
+        title={warning ?? `${label} - nature de ligne en lecture seule.`}
         data-cell-id={`${navigationRowId}::line_nature`}
         tabIndex={-1}
         onFocus={(event) => event.stopPropagation()}
@@ -59,7 +66,9 @@ export function EstimateLineNatureSelect({
   return (
     <label
       className="estimate-line-nature-picker"
-      title={`${label} - cliquer pour modifier la nature de la ligne.`}
+      data-nature={tone}
+      data-conflict={conflict || undefined}
+      title={warning ?? `${label} - cliquer pour modifier la nature de la ligne.`}
     >
       <span className="estimate-line-nature-picker__label" aria-hidden="true">
         {label}
@@ -94,6 +103,7 @@ export function EstimateLineNatureSelect({
         ))}
       </select>
       <span hidden id={descriptionId}>
+        {warning}
         La désignation reste libre. La nature détermine les données de
         fournitures et de pose attendues avant publication. Le choix POSE SEULE ajoute cette mention sur le devis.
       </span>

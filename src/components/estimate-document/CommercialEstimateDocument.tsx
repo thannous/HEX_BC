@@ -19,7 +19,7 @@ import {
   ESTIMATE_SERVICE_LIMITS_TITLE,
   estimateReverseChargeNotice,
 } from "@/lib/estimates/document-copy";
-import { DOCUMENT_MENTIONS, documentLine, type DocumentMention } from "@/lib/estimates/document-mention";
+import { DOCUMENT_MENTIONS, documentLine, steelGradeParts, type DocumentMention } from "@/lib/estimates/document-mention";
 import { offerClientContactLines } from "@/lib/estimates/offer-client-contact";
 import {
   parseOfferPresentation, type ClientContract1, type CommercialRow1,
@@ -366,8 +366,12 @@ function sectionStyle(row: CommercialRow) {
 
 /** Une rangée du tableau, ou le sous-total qui ferme une rubrique de premier niveau (`subtotal`). */
 type MeasuredRow = RowCells & { key: string; row: CommercialRow; subtotal: boolean; heightPt: number };
-const MENTION_WIDTH_PT = { pose_only: 54, for_memory: 69, out_of_scope: 47 };
+const MENTION_WIDTH_PT = { supply_only: 88, pose_only: 54, for_memory: 69, out_of_scope: 47 };
 const MENTION_GAP_PT = 5;
+function pdfDesignation(title: string) {
+  const parts = steelGradeParts(title);
+  return parts ? <>{parts.before}<Text style={{ fontWeight: 700 }}>{parts.grade}</Text>{parts.after}</> : title;
+}
 type TableEntry = { row: CommercialRow; subtotal: boolean };
 
 /**
@@ -692,13 +696,16 @@ function createPdfTemplate(templateA: boolean) {
           flexDirection: "row", alignItems: "flex-start" }}>
           <Text wrap={false} style={{ width: MENTION_WIDTH_PT[mention], marginRight: MENTION_GAP_PT,
             textAlign: "center", fontSize: 7.25, fontWeight: 700, paddingTop: 1.75, lineHeight: `${TABLE_LINE_PT - 2.75}pt`,
-            color: DOCUMENT_MENTIONS[mention].color, border: `0.5pt solid ${DOCUMENT_MENTIONS[mention].color}`, borderRadius: 2 }}>
+            color: DOCUMENT_MENTIONS[mention].color, backgroundColor: DOCUMENT_MENTIONS[mention].backgroundColor,
+            border: `0.5pt solid ${DOCUMENT_MENTIONS[mention].borderColor}`, borderRadius: 2 }}>
             {DOCUMENT_MENTIONS[mention].label}
           </Text>
-          <Text style={{ flex: 1, paddingBottom: rowPadding }}>{value}</Text>
+          <Text style={{ flex: 1, paddingBottom: rowPadding }}>{pdfDesignation(value)}</Text>
         </View>
         : <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
-        paddingLeft: cellPadding(row, index), paddingBottom: rowPadding, textAlign: index === 0 ? "left" : "right" }}>{value}</Text>)}
+        paddingLeft: cellPadding(row, index), paddingBottom: rowPadding, textAlign: index === 0 ? "left" : "right" }}>
+          {index === 0 && row.kind === "line" ? pdfDesignation(value) : value}
+        </Text>)}
     </View>;
     return <View>
       {/* Fixed: repeated at the top of every quote page after a break. */}

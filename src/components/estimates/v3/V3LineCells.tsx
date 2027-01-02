@@ -602,7 +602,8 @@ export function V3LineStateControls({
   const isHypothesis = readTakeoffProvision(item.source_metadata)?.kind === "hypothesis";
   const showsProvisional = status === "priced" && (provisional !== null || (isHypothesis && canDeclareReserve));
   return (
-    <span className="inline-flex shrink-0 items-center gap-1" data-testid="estimate-v3-line-state">
+    <span className="inline-flex shrink-0 items-center gap-1" data-testid="estimate-v3-line-state"
+      data-note={status === "for_memory" || status === "out_of_scope" ? status : undefined}>
       <select
         className="estimate-input h-6 w-auto py-0 text-xs"
         aria-label={`Statut de chiffrage pour ${lineLabel(item)}`}

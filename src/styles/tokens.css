@@ -311,6 +311,25 @@
   --on-dark: var(--brand-canvas);
   /* Secondary category hue (AI suggestions, alternative tracks) and the search highlight. */
   --violet: #6d28d9;
+  /* Couleurs du chiffrage et des mentions du devis imprimé. */
+  --estimate-fo: #582687;
+  --estimate-fo-bg: #ece6f2;
+  --estimate-fo-cell: #f7f4f9;
+  --estimate-fo-edge: #a683c6;
+  --estimate-mo: #114f9c;
+  --estimate-mo-bg: #e7f4f7;
+  --estimate-mo-cell: #f4fafb;
+  --estimate-mo-edge: #6398d5;
+  --estimate-sale: #67411f;
+  --estimate-sale-bg: #fbede3;
+  --estimate-sale-cell: #fff8f3;
+  --estimate-sale-edge: #d5b197;
+  --estimate-memo: #495968;
+  --estimate-memo-bg: #f4f6f8;
+  --estimate-memo-edge: #9cabb9;
+  --estimate-excluded: #a22725;
+  --estimate-excluded-bg: #fff5f4;
+  --estimate-excluded-edge: #db8c89;
   --violet-subtle: #f3effd;
   --violet-border: #d8cbf7;
   --highlight: #fde68a;
@@ -599,6 +618,22 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 .dark {
+  --estimate-fo: #dcc3ff;
+  --estimate-fo-bg: #36294d;
+  --estimate-fo-cell: #241e35;
+  --estimate-fo-edge: #a683c6;
+  --estimate-mo: #aedbff;
+  --estimate-mo-bg: #143456;
+  --estimate-mo-cell: #142638;
+  --estimate-mo-edge: #6398d5;
+  --estimate-sale: #ffceaa;
+  --estimate-sale-bg: #412e25;
+  --estimate-sale-cell: #2a2221;
+  --estimate-sale-edge: #d5b197;
+  --estimate-memo: #d2deea;
+  --estimate-memo-bg: #263545;
+  --estimate-excluded: #ffc0bc;
+  --estimate-excluded-bg: #482328;
   --background: #0f172a;
   --foreground: #f8fafc;
 
