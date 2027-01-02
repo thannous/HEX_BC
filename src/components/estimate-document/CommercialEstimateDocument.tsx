@@ -19,7 +19,7 @@ import {
   ESTIMATE_SERVICE_LIMITS_TITLE,
   estimateReverseChargeNotice,
 } from "@/lib/estimates/document-copy";
-import { poseOnlyDesignation } from "@/lib/estimates/line-nature";
+import { DOCUMENT_MENTIONS, documentLine, type DocumentMention } from "@/lib/estimates/document-mention";
 import { offerClientContactLines } from "@/lib/estimates/offer-client-contact";
 import {
   parseOfferPresentation, type ClientContract1, type CommercialRow1,
@@ -43,6 +43,7 @@ import { formatCurrency } from "@/lib/money";
 
 type PresentedRow2 = CommercialRow2 & { includedKit?: true };
 type CommercialRow = CommercialRow1 | PresentedRow2;
+type RowCells = { values: string[]; mention?: DocumentMention };
 
 /**
  * The PDF of a commercial offer. Its thread bundles this module (lib/estimates/commercial-pdf-work.ts), which therefore
@@ -91,35 +92,33 @@ export function visibleRows({ contract, layout }: OfferPresentation): Commercial
  * Contrat 2 (moteur 3) : unité du référentiel et valeurs brutes publiées ; une ligne non chiffrée
  * imprime son statut au lieu d'un montant (D9).
  */
-function rowValuesV3(row: PresentedRow2, model: OfferPresentation & DraftPdfCells): string[] {
+function rowCellsV3(row: PresentedRow2, model: OfferPresentation & DraftPdfCells): RowCells {
   const { layout, contract } = model;
   const money = (cents: number) => formatCurrency(cents, contract.version.currency);
   const amounts = row.kind === "line" || layout.showSectionSubtotals || ("kitMetier" in row && row.kitMetier === true);
   if (row.kind === "section") {
     const title = layout.showNumbering ? `${row.number}  ${row.title}` : row.title;
     if (row.includedKit) {
-      return [title, "", "", ...(layout.priceMode === "unit_and_total" ? [""] : []),
-        ...(layout.priceMode === "fo_mo_and_total" ? ["-", "-"] : []), ESTIMATE_V3_STATUS_DOCUMENT_LABELS.included];
+      return { values: [title, "", "", ...(layout.priceMode === "unit_and_total" ? [""] : []),
+        ...(layout.priceMode === "fo_mo_and_total" ? ["-", "-"] : []), ESTIMATE_V3_STATUS_DOCUMENT_LABELS.included] };
     }
     const split = row as CommercialRow2 & { foSaleHtCents: number; moSaleHtCents: number };
-    return [title, "", "", ...(layout.priceMode === "unit_and_total" ? [""] : []),
+    return { values: [title, "", "", ...(layout.priceMode === "unit_and_total" ? [""] : []),
       ...(layout.priceMode === "fo_mo_and_total" ? [amounts ? money(split.foSaleHtCents) : "", amounts ? money(split.moSaleHtCents) : ""] : []),
-      amounts ? money(row.saleHtCents) : ""];
+      amounts ? money(row.saleHtCents) : ""] };
   }
   const priced = row.pricingStatus === "priced";
-  const status = ESTIMATE_V3_STATUS_DOCUMENT_LABELS[row.pricingStatus];
+  const line = documentLine(row.title, row.pricingStatus, row.poseOnly === true);
   const split = row as CommercialRow2 & { foSaleHtCents: number; moSaleHtCents: number };
-  // TI-539 : la mention validée s'imprime avec la désignation de la ligne, sur le portail comme dans le PDF.
-  const designation = row.poseOnly ? poseOnlyDesignation(row.title) : row.title;
   const missing = !priced && model.draftMissingQuantities?.has(row.id);
-  return [designation, missing ? "-" : quantityFormatter.format(row.quantity), row.unitLabel ?? "-",
-    ...(layout.priceMode === "unit_and_total" ? [priced && row.unitSaleHtCents !== null ? money(row.unitSaleHtCents) : "-"] : []),
-    ...(layout.priceMode === "fo_mo_and_total" ? [priced ? money(split.foSaleHtCents) : "-", priced ? money(split.moSaleHtCents) : "-"] : []),
-    priced ? money(row.saleHtCents) : status];
+  return { mention: line.mention, values: [line.title, missing ? line.emptyCell : quantityFormatter.format(row.quantity), row.unitLabel ?? line.emptyCell,
+    ...(layout.priceMode === "unit_and_total" ? [priced && row.unitSaleHtCents !== null ? money(row.unitSaleHtCents) : line.emptyCell] : []),
+    ...(layout.priceMode === "fo_mo_and_total" ? [priced ? money(split.foSaleHtCents) : line.emptyCell, priced ? money(split.moSaleHtCents) : line.emptyCell] : []),
+    priced ? money(row.saleHtCents) : line.unpricedTotal] };
 }
 
-export function rowValues(row: CommercialRow, model: OfferPresentation & DraftPdfCells): string[] {
-  if (model.contract.schemaVersion === 2) return rowValuesV3(row as PresentedRow2, model);
+export function rowCells(row: CommercialRow, model: OfferPresentation & DraftPdfCells): RowCells {
+  if (model.contract.schemaVersion === 2) return rowCellsV3(row as PresentedRow2, model);
   const { layout, contract } = model;
   const historical = row as CommercialRow1;
   const amounts = historical.kind === "line" || layout.showSectionSubtotals || (historical.kind === "section" && historical.kitMetier === true);
@@ -134,7 +133,7 @@ export function rowValues(row: CommercialRow, model: OfferPresentation & DraftPd
       amounts ? formatCurrency(split.moSaleHtCents, contract.version.currency) : "");
   }
   values.push(amounts ? formatCurrency(historical.saleHtCents, contract.version.currency) : "");
-  return values;
+  return { values };
 }
 
 export function headings(layout: EstimatePdfLayoutOptions): string[] {
@@ -366,7 +365,9 @@ function sectionStyle(row: CommercialRow) {
 }
 
 /** Une rangée du tableau, ou le sous-total qui ferme une rubrique de premier niveau (`subtotal`). */
-type MeasuredRow = { key: string; row: CommercialRow; subtotal: boolean; values: string[]; heightPt: number };
+type MeasuredRow = RowCells & { key: string; row: CommercialRow; subtotal: boolean; heightPt: number };
+const MENTION_WIDTH_PT = { pose_only: 54, for_memory: 69, out_of_scope: 47 };
+const MENTION_GAP_PT = 5;
 type TableEntry = { row: CommercialRow; subtotal: boolean };
 
 /**
@@ -399,10 +400,11 @@ function closesWithSubtotal(row: CommercialRow, model: OfferPresentation): boole
 }
 
 /** Les cellules d'une entrée : le titre d'une rubrique fermée par un sous-total perd ses montants, le sous-total les porte. */
-function entryValues({ row, subtotal }: TableEntry, model: OfferPresentation, closed: ReadonlySet<string>): string[] {
-  const values = rowValues(row, model);
-  if (subtotal) return [`Sous-total ${values[0]}`, ...values.slice(1)];
-  return closed.has(row.id) ? [values[0]!, ...values.slice(1).map(() => "")] : values;
+function entryCells({ row, subtotal }: TableEntry, model: OfferPresentation, closed: ReadonlySet<string>): RowCells {
+  const cells = rowCells(row, model);
+  const { values } = cells;
+  if (subtotal) return { values: [`Sous-total ${values[0]}`, ...values.slice(1)] };
+  return closed.has(row.id) ? { values: [values[0]!, ...values.slice(1).map(() => "")] } : cells;
 }
 type TableBlock = { rows: MeasuredRow[]; presencePt: number };
 
@@ -668,21 +670,34 @@ function createPdfTemplate(templateA: boolean) {
     const measured = entries.map((entry): MeasuredRow => {
       const { row, subtotal } = entry;
       // Seule la désignation est du texte libre. Conserver notamment les unités composées.
-      const values = entryValues(entry, model, closed).map((value, index) => index === 2 ? value : pdfText(value));
+      const cells = entryCells(entry, model, closed);
+      const values = cells.values.map((value, index) => index === 2 ? value : pdfText(value));
+      const mention = cells.mention;
+      const inset = mention ? MENTION_WIDTH_PT[mention] + MENTION_GAP_PT : 0;
       const lines = Math.max(...values.map((value, index) =>
-        maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5, ROW_FONT_PT)));
-      return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, heightPt: lines * TABLE_LINE_PT + 2 * rowPadding + 1 };
+        maxPdfTextLines(value, (widths[index]! / 100) * CONTENT_WIDTH_PT - cellPadding(row, index) - 5 - (index === 0 ? inset : 0), ROW_FONT_PT)));
+      return { key: subtotal ? `${row.id}:subtotal` : row.id, row, subtotal, values, mention, heightPt: lines * TABLE_LINE_PT + 2 * rowPadding + 1 };
     });
     const presence = (presencePt: number) => presencePt > 0 ? { minPresenceAhead: presencePt } : {};
     // Une rangée reste entière tant que son majorant tient dans une demi-page ; plus haute, elle se coupe entre deux lignes.
     // Le padding bas est porté par les cellules : au bord de la rangée, le moteur le couperait seul en bas de page alors
     // que tout le texte tient, et la rangée suivante (un sous-total) ouvrirait la page sans elle. Dans la cellule, il
     // suit les deux dernières lignes du texte (veuves).
-    const pdfRow = ({ key, row, subtotal, values, heightPt }: MeasuredRow, presencePt = 0) => <View key={key}
+    const pdfRow = ({ key, row, subtotal, values, mention, heightPt }: MeasuredRow, presencePt = 0) => <View key={key}
       style={[pdfStyles.row, ...(subtotal ? [pdfStyles.subtotal] : sectionStyle(row)), { paddingTop: rowPadding }]}
       wrap={heightPt > limits.maxBlock}
       {...presence(presencePt)}>
-      {values.map((value, index) => <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
+      {values.map((value, index) => index === 0 && mention
+        ? <View key={index} style={{ width: `${widths[0]}%`, paddingLeft: cellPadding(row, 0), paddingRight: 5,
+          flexDirection: "row", alignItems: "flex-start" }}>
+          <Text wrap={false} style={{ width: MENTION_WIDTH_PT[mention], marginRight: MENTION_GAP_PT,
+            textAlign: "center", fontSize: 7.25, fontWeight: 700, paddingTop: 1.75, lineHeight: `${TABLE_LINE_PT - 2.75}pt`,
+            color: DOCUMENT_MENTIONS[mention].color, border: `0.5pt solid ${DOCUMENT_MENTIONS[mention].color}`, borderRadius: 2 }}>
+            {DOCUMENT_MENTIONS[mention].label}
+          </Text>
+          <Text style={{ flex: 1, paddingBottom: rowPadding }}>{value}</Text>
+        </View>
+        : <Text key={index} style={{ width: `${widths[index]}%`, paddingHorizontal: 5,
         paddingLeft: cellPadding(row, index), paddingBottom: rowPadding, textAlign: index === 0 ? "left" : "right" }}>{value}</Text>)}
     </View>;
     return <View>
@@ -734,7 +749,7 @@ function createPdfTemplate(templateA: boolean) {
     const rubrics = tableEntries(model).filter((entry) => entry.subtotal).map((entry) => entry.row);
     if (rubrics.length < 2) return null;
     // Le titre tel que le tableau l'imprime, numéro compris quand la mise en page numérote.
-    const label = (row: CommercialRow) => pdfText(rowValues(row, model)[0]!);
+    const label = (row: CommercialRow) => pdfText(rowCells(row, model).values[0]!);
     // Revue de 366bef7e0 : une rangée reste entière tant que son majorant tient dans une demi-page, sinon elle se coupe.
     const breaks = (row: CommercialRow) =>
       maxPdfTextLines(label(row), CONTENT_WIDTH_PT - RECAP_AMOUNT_MAX_PT - 12, 9.5) * TABLE_LINE_PT + 9 > maxBlock;

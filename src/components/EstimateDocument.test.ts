@@ -440,6 +440,26 @@ describe("Tableaux de lecture et d’impression", () => {
     }
   });
 
+  it("met la mention avant la désignation dans l'aperçu, sans répéter la mention importée", () => {
+    const { items, version } = frozenV3ExportDocument([
+      { title: "POSE SEULE—Ballon", metadata: {} },
+      { title: "PM - Réservation", metadata: {}, pricing_status: "for_memory" },
+      { title: "Levage", metadata: {}, pricing_status: "out_of_scope" },
+      { title: "Robinet, socle hors lot", metadata: {} },
+    ]);
+    items[1].line_nature = "pose_only";
+    const markup = renderEstimateDocument(items, {
+      v3Version: version as EstimateDocumentProps["v3Version"],
+      layout: { ...ESTIMATE_PDF_PRESETS.client_detailed, priceMode: "fo_mo_and_total" },
+    });
+    const text = markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("POSE SEULE Ballon");
+    expect(text).toContain("POUR MÉMOIRE Réservation 2 u -");
+    expect(text).toContain("HORS LOT Levage 2 u -");
+    expect(text).toContain("Robinet, socle hors lot");
+    expect(text.match(/POSE SEULE|POUR MÉMOIRE|HORS LOT/g)).toEqual(["POSE SEULE", "POUR MÉMOIRE", "HORS LOT"]);
+  });
+
   it("affiche Inclus pour un kit entièrement inclus même dans un aperçu limité aux sections", () => {
     const { items, version } = frozenV3ExportDocument([
       { title: "Accessoire masqué", metadata: {}, pricing_status: "included" },

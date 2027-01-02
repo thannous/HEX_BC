@@ -226,12 +226,12 @@ armyTest("PS53901 an article without price stays a visible missing cost until th
     ]);
     for (const printedRow of [
       `${mixed.title} 2 u 180,60 € 361,20 €`, `${article} 1 u 130,08 € 130,08 €`,
-      `${pose.title} ${MENTION} 3 u 72,00 € 216,00 €`,
+      `${MENTION} ${pose.title} 3 u 72,00 € 216,00 €`,
       `${supply.title} 1 u 66,30 € 66,30 €`, "Total HT net 773,58 €",
     ]) expect(pdf.text).toContain(printedRow);
     expect(pdf.text.split(MENTION)).toHaveLength(2);
     const printed = await printText(app, screen, browser, draft.versionId);
-    expect(printed).toContain(`${pose.title} ${MENTION}`);
+    expect(printed).toContain(`${MENTION} ${pose.title}`);
     expect(printed.split(MENTION)).toHaveLength(2);
     const printScreenshot = await app.screenshot("PS53901-pose-seule-print");
     const sendable = await readGating(ui, draft.versionId);

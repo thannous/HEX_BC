@@ -327,13 +327,13 @@ describe("prepareEstimateDocumentData, branche v3 (sous-lot 2.7, D7, D8, D14)", 
       .toEqual(ordinary.rows);
     expect(marked.totals).toEqual(ordinary.totals);
 
-    // Le portail client et le PDF affichent ce contrat par le même composant : la mention suit la désignation de la
+    // Le portail client et le PDF partagent les mêmes cellules : la mention précède la désignation de la
     // ligne choisie, une seule fois, et le document sans mention ne la contient nulle part.
     const portalText = (contract: typeof marked) => renderToStaticMarkup(createElement(CommercialEstimateDocument, {
       contract, layout: { ...DEFAULT_ESTIMATE_PDF_LAYOUT, includeTerms: false }, terms: null,
     })).replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
     const markedTitle = marked.rows.find((row) => row.id === fixtureLineId(2))!.title;
-    expect(portalText(marked)).toContain(`${markedTitle} POSE SEULE`);
+    expect(portalText(marked)).toContain(`POSE SEULE ${markedTitle}`);
     expect(portalText(marked)).not.toMatch(/[\u2013\u2014] ?POSE SEULE/);
     expect(portalText(marked).split("POSE SEULE")).toHaveLength(2);
     expect(portalText(ordinary)).not.toContain("POSE SEULE");

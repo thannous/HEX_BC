@@ -114,9 +114,8 @@ export function resolveEstimateLineNature(
 }
 
 /**
- * Désignation imprimée d'une ligne POSE SEULE (aperçu, PDF, portail). La mention suit la désignation sans tiret
- * long, comme dans les devis de Maxime (« Ballon ECS 30 litres POSE SEULE », sa réponse du 11/11/2026) ; un titre
- * qui la porte déjà ne la répète pas.
+ * Désignation en texte simple pour les exports. Les documents avec mise en page
+ * affichent une mention encadrée devant la désignation (document-mention).
  */
 export function poseOnlyDesignation(title: string): string {
   return /\bpose\s+seule\b/i.test(title) ? title : `${title} ${POSE_ONLY_MENTION}`;

@@ -1049,8 +1049,8 @@
           "02 Ballon thermodynamique": { "FO HT": "1 677,00 €", "MO HT": "336,00 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
           "03 Raccordement existant": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
           "04 Évacuation des gravats": { "FO HT": "-", "MO HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
-          "05 Vanne d'isolement": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
-          "06 Coffret électrique": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "05 POUR MÉMOIRE Vanne d'isolement": { "Qté": "1", "Total HT": "-", "Unité": "u" },
+          "06 HORS LOT Coffret électrique": { "Qté": "1", "Total HT": "-", "Unité": "u" },
           "07 Nourrice": { "FO HT": "467,96 €", "MO HT": "0,00 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
         },
         "pdf": {
@@ -1058,8 +1058,8 @@
           "02 Ballon thermodynamique": { "FO HT": "1 677,00 €", "MO HT": "336,00 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
           "03 Raccordement existant": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
           "04 Évacuation des gravats": { "FO HT": "-", "MO HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
-          "05 Vanne d'isolement": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
-          "06 Coffret électrique": { "FO HT": "-", "MO HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "05 POUR MÉMOIRE Vanne d'isolement": { "Qté": "1", "Total HT": "-", "Unité": "u" },
+          "06 HORS LOT Coffret électrique": { "Qté": "1", "Total HT": "-", "Unité": "u" },
           "07 Nourrice": { "FO HT": "467,96 €", "MO HT": "0,00 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
         }
       },
@@ -1070,8 +1070,8 @@
           "02 Ballon thermodynamique": { "PU HT": "1 006,50 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
           "03 Raccordement existant": { "PU HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
           "04 Évacuation des gravats": { "PU HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
-          "05 Vanne d'isolement": { "PU HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
-          "06 Coffret électrique": { "PU HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "05 POUR MÉMOIRE Vanne d'isolement": { "Qté": "1", "Total HT": "-", "Unité": "u" },
+          "06 HORS LOT Coffret électrique": { "Qté": "1", "Total HT": "-", "Unité": "u" },
           "07 Nourrice": { "PU HT": "311,97 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
         },
         "pdf": {
@@ -1079,8 +1079,8 @@
           "02 Ballon thermodynamique": { "PU HT": "1 006,50 €", "Qté": "2", "Total HT": "2 013,00 €", "Unité": "u" },
           "03 Raccordement existant": { "PU HT": "-", "Qté": "1", "Total HT": "Non chiffrée", "Unité": "ens" },
           "04 Évacuation des gravats": { "PU HT": "-", "Qté": "3", "Total HT": "Inclus", "Unité": "m³" },
-          "05 Vanne d'isolement": { "PU HT": "-", "Qté": "1", "Total HT": "Pour mémoire", "Unité": "u" },
-          "06 Coffret électrique": { "PU HT": "-", "Qté": "1", "Total HT": "Hors lot", "Unité": "u" },
+          "05 POUR MÉMOIRE Vanne d'isolement": { "Qté": "1", "Total HT": "-", "Unité": "u" },
+          "06 HORS LOT Coffret électrique": { "Qté": "1", "Total HT": "-", "Unité": "u" },
           "07 Nourrice": { "PU HT": "311,97 €", "Qté": "1,5", "Total HT": "467,96 €", "Unité": "u" }
         }
       }

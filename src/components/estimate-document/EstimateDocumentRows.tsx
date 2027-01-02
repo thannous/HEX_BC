@@ -1,7 +1,9 @@
 "use client";
 
 import { observeTableRows } from "@/components/ui/observe-table-rows";
+import type { DocumentMention } from "@/lib/estimates/document-mention";
 import type { EstimatePdfDensity } from "@/lib/estimates/pdf-layout";
+import { DocumentDesignation } from "./DocumentDesignation";
 
 /** One value per displayed cell. Grouping by column removes repeated field
  * names from the React payload and keeps prices formatted on the server. */
@@ -11,6 +13,7 @@ export type DocumentColumns = {
   quantity: string[];
   unit: string[];
   sections: Record<number, { number: string | null }>;
+  mentions: Partial<Record<number, DocumentMention>>;
   prices: (string | null)[][];
   total: (string | null)[];
 };
@@ -65,8 +68,7 @@ function renderRow(rows: DocumentColumns, index: number, indent: number) {
     : { "--line-inset": `${rows.depth[index] * 16}px` } as React.CSSProperties;
   return (
     <tr key={index} role="row">
-      {/* TI-539 : même mention et même forme que la copie commerciale émise. */}
-      <td role="cell"><div style={inset}>{rows.title[index]}</div></td>
+      <td role="cell"><div style={inset}><DocumentDesignation mention={rows.mentions[index]} title={rows.title[index]} /></div></td>
       <td role="cell">{rows.quantity[index]}</td>
       <td role="cell">{rows.unit[index]}</td>
       {rows.prices.length > 0 ? <td role="cell">{rows.prices[0][index]}</td> : null}
