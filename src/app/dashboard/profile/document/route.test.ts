@@ -57,7 +57,7 @@ async function word(ids: string[]) {
   const response = await request("download", { ids });
   expect(response.status).toBe(200);
   expect(response.headers.get("Content-Type")).toBe(docxMime);
-  expect(response.headers.get("Content-Disposition")).toMatch(/attachment.*\.docx/);
+  expect(response.headers.get("Content-Disposition")).toMatch(/^attachment; filename="MG1_.*(Trames-|Brouillons-).+\.docx"$/);
   const parts = unzipSync(new Uint8Array(await response.arrayBuffer()));
   expect(strFromU8(parts["[Content_Types].xml"])).toContain("wordprocessingml.document.main+xml");
   expect(strFromU8(parts["word/_rels/document.xml.rels"])).not.toContain("External");

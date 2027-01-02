@@ -120,7 +120,9 @@ it("reopens the full ZIP, keeps nested quantities, literal strings, missing pric
     supplier_pricebook: [{ id: "free", unit_price_cents: 0, zero_price_kind: "free" }, { id: "absent", unit_price_cents: 0 }],
     material_request_message_templates: [{ message_template: "Bonjour", line_template: "Texte de consultation" }],
   });
-  const files = await unpack(await request({ items: sectionIds, extras: optionIds }));
+  const response = await request({ items: sectionIds, extras: optionIds });
+  expect(response.headers.get("Content-Disposition")).toMatch(/^attachment; filename="MG1_.*Export-toutes-rubriques_.+\.zip"$/);
+  const files = await unpack(response);
   const manifest = strFromU8(files["Inventaire.txt"]);
   for (const [name, bytes] of Object.entries(files)) {
     if (name === "Inventaire.txt") continue;
