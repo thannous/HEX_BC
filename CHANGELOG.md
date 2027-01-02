@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.11.0](https://github.com/thannous/HEX_BC/compare/v0.10.0...v0.11.0) (2027-01-02)
+
+
+### Features
+
+* **affaires:** déposer les PowerPoint et lire les PPTX par diapositive ([#1854](https://github.com/thannous/HEX_BC/issues/1854)) ([08cbb21](https://github.com/thannous/HEX_BC/commit/08cbb21f546340df56b18c25b17084974b193f66))
+* **affaires:** distinguer classement, lecture et rôle de la demande client ([#1863](https://github.com/thannous/HEX_BC/issues/1863)) ([f1c1c72](https://github.com/thannous/HEX_BC/commit/f1c1c72baf10847f23f3573675f437e34cf3a559))
+* **affaires:** distinguer phasage, méthodes de chantier et chiffrages de référence ([#1862](https://github.com/thannous/HEX_BC/issues/1862)) ([3e8ddf3](https://github.com/thannous/HEX_BC/commit/3e8ddf33663a4a4668d4114d2e597354c15f1031))
+* **affaires:** lire les courriels EML et sourcer les constats de chiffrage ([#1860](https://github.com/thannous/HEX_BC/issues/1860)) ([e7b0b83](https://github.com/thannous/HEX_BC/commit/e7b0b8328aee868b3295a98fc8c0dd94abba3171))
+* **affaires:** suivre la synthèse du brief dans la cloche ([#1858](https://github.com/thannous/HEX_BC/issues/1858)) ([3688e9a](https://github.com/thannous/HEX_BC/commit/3688e9a047040bc141d89a484742a7ab98a21c0b))
+* **consultations:** relier les besoins regroupés aux fiches articles ([#1849](https://github.com/thannous/HEX_BC/issues/1849)) ([85e26aa](https://github.com/thannous/HEX_BC/commit/85e26aaef271143cf1f6a1f0a0bc3a16386f6efd))
+* **metre:** afficher le format du plan et le nombre total de pages ([#1869](https://github.com/thannous/HEX_BC/issues/1869)) ([ca8d2dd](https://github.com/thannous/HEX_BC/commit/ca8d2ddffee954e25e6657c4df45bea9cab89364))
+* **métré:** comparer les repères d’un poste et justifier un seul pointage ([#1859](https://github.com/thannous/HEX_BC/issues/1859)) ([87f73dc](https://github.com/thannous/HEX_BC/commit/87f73dcfc82140da7eb2e2e10ea324b7b00a9316))
+* **métré:** corriger une longueur dans le registre sans quitter le plan ([#1855](https://github.com/thannous/HEX_BC/issues/1855)) ([5916066](https://github.com/thannous/HEX_BC/commit/59160669eb74b3e6b96b69632d4f9bb785bf9b4d))
+* **métré:** organiser l’Atelier en registre par système ([#1850](https://github.com/thannous/HEX_BC/issues/1850)) ([fbb58e1](https://github.com/thannous/HEX_BC/commit/fbb58e1ed17b72c1ee286780e936c279924f479c))
+* **métré:** ouvrir l’atelier depuis le plan et séparer la lecture IA ([#1856](https://github.com/thannous/HEX_BC/issues/1856)) ([d06908a](https://github.com/thannous/HEX_BC/commit/d06908a5d3cba2629edf8b2c2db227c8ac429ad7))
+* **profil:** exporter les bibliothèques et devis dans une archive personnalisable ([#1867](https://github.com/thannous/HEX_BC/issues/1867)) ([7a60844](https://github.com/thannous/HEX_BC/commit/7a608440c97a357ece225b4e454219b230e1b0b8))
+* **profil:** exporter les modèles et communications sélectionnés en DOCX ([#1870](https://github.com/thannous/HEX_BC/issues/1870)) ([86b4858](https://github.com/thannous/HEX_BC/commit/86b48586b33197b42964372362695054c3357e69))
+
+
+### Bug Fixes
+
+* **affaires:** poursuivre la sélection après le délai d'une pièce ([#1864](https://github.com/thannous/HEX_BC/issues/1864)) ([a596e4e](https://github.com/thannous/HEX_BC/commit/a596e4e56f433c3a2a24869ad4ef951a74fe73be))
+* **consultations:** garder les actions au-dessus de la barre d’état ([#1845](https://github.com/thannous/HEX_BC/issues/1845)) ([ff1e879](https://github.com/thannous/HEX_BC/commit/ff1e879428848076161e54a990b2f51e45eb6b84))
+* **consultations:** préserver les lots et la référence fournisseur à la réutilisation ([#1844](https://github.com/thannous/HEX_BC/issues/1844)) ([5d7f723](https://github.com/thannous/HEX_BC/commit/5d7f72372a9885d67f1696d8f523c2da4afeb163))
+* **dossier:** agrandir les plans PDF, distinguer défilement et zoom et afficher le type ([#1391](https://github.com/thannous/HEX_BC/issues/1391)) ([11a2e6b](https://github.com/thannous/HEX_BC/commit/11a2e6b0eba401f9a55137a47d68b69bc2df2c1d))
+* **metre:** les parcours choisis par le contrôle ne suivent plus le comptage d'objets (closes [#1695](https://github.com/thannous/HEX_BC/issues/1695)) ([#1696](https://github.com/thannous/HEX_BC/issues/1696)) ([b7bc670](https://github.com/thannous/HEX_BC/commit/b7bc67023af73eda065e738f0bf1aa82d616a766))
+* **métré:** reprendre les types validés dans le dossier et cibler les écarts ([#1861](https://github.com/thannous/HEX_BC/issues/1861)) ([75aa34d](https://github.com/thannous/HEX_BC/commit/75aa34d75c5f99ee159f70f74f3e3c665d257400))
+* **métré:** retrouver le repère manuel au retour dans l’atelier ([#1857](https://github.com/thannous/HEX_BC/issues/1857)) ([ac2f035](https://github.com/thannous/HEX_BC/commit/ac2f035e1893ab4b5ffef6ac22baf9a9667264ac))
+* **workspace:** une mesure de l'aire libre inchangée ne relance plus de rendu ([#1148](https://github.com/thannous/HEX_BC/issues/1148)) ([2910219](https://github.com/thannous/HEX_BC/commit/29102193e7b0124bd3ba8665866d73fc2318a2fe))
+
+
+### Performance Improvements
+
+* accélérer la comparaison du métré avec la maquette et limiter les données transférées ([#1414](https://github.com/thannous/HEX_BC/issues/1414)) ([46176d6](https://github.com/thannous/HEX_BC/commit/46176d6a0530fce349c0fbbe3bb422ab4c4b257f))
+* accélérer les métrés et réduire les transferts des DCE et commandes ([#1380](https://github.com/thannous/HEX_BC/issues/1380)) ([e9733db](https://github.com/thannous/HEX_BC/commit/e9733db517c6afe27d904274788c9f7f2e4246ec))
+* accélérer les relevés CAO, les déplacements sur plan et les exports de maquettes ([#1412](https://github.com/thannous/HEX_BC/issues/1412)) ([13a3424](https://github.com/thannous/HEX_BC/commit/13a34247780ba5eaaf785ea4aace8e7140a903e3))
+* alléger les commandes et les demandes, stabiliser le profil et partager les lectures PDF ([#1411](https://github.com/thannous/HEX_BC/issues/1411)) ([51840dd](https://github.com/thannous/HEX_BC/commit/51840dd46322d3c6c1974ce5fcf07445a6b3e631))
+* **devis:** accélérer l’ouverture et alléger l’affichage des grandes affaires ([#1472](https://github.com/thannous/HEX_BC/issues/1472)) ([008bdcc](https://github.com/thannous/HEX_BC/commit/008bdccc697b1ceb3d3702e2b01fdfbce0ec21b9))
+* **devis:** accélérer la saisie et réduire la mémoire du calcul des grandes grilles ([#1477](https://github.com/thannous/HEX_BC/issues/1477)) ([80eb887](https://github.com/thannous/HEX_BC/commit/80eb887708a6d327f2394b9d5730847b45f74866))
+* **devis:** afficher sans attente la navigation des devis d'au moins 1 000 lignes ([#1482](https://github.com/thannous/HEX_BC/issues/1482)) ([9183237](https://github.com/thannous/HEX_BC/commit/91832378cdbecd5dd0eda1b761532367c2c2f2e2))
+* **devis:** charger les postes volumineux par blocs autorisés ([#1468](https://github.com/thannous/HEX_BC/issues/1468)) ([e02e7d8](https://github.com/thannous/HEX_BC/commit/e02e7d89f9671c62aca126d578c7f8c2228942d6))
+* **devis:** lire par blocs les gros devis pour l'impression, le PDF et les exports ([#1487](https://github.com/thannous/HEX_BC/issues/1487)) ([5074720](https://github.com/thannous/HEX_BC/commit/5074720b0701150a7f1920e7a3e9284fd668614a))
+* **devis:** ouvrir l’éditeur sans attente intermédiaire et alléger ses contrôles ([#1479](https://github.com/thannous/HEX_BC/issues/1479)) ([cdd5398](https://github.com/thannous/HEX_BC/commit/cdd5398cd653b6a9ae6bfcd773471124e9afab21))
+* **métré:** accélérer la lecture des PDF et retrouver les symboles décalés ([#1480](https://github.com/thannous/HEX_BC/issues/1480)) ([f0d58d3](https://github.com/thannous/HEX_BC/commit/f0d58d39a92b7ec43cfe286441858b6213147488))
+* réduire le coût des enregistrements et du contrôle d’envoi des devis ([#1410](https://github.com/thannous/HEX_BC/issues/1410)) ([0f8a198](https://github.com/thannous/HEX_BC/commit/0f8a198c3f51dcc4a74e2f9ceb713eaa8b997ea0))
+* réduire les lectures de paiement, la compilation et les archives de tests ([#1408](https://github.com/thannous/HEX_BC/issues/1408)) ([4082b7e](https://github.com/thannous/HEX_BC/commit/4082b7ef1e23d3f420b0b8d4ef55070f90eac5a0))
+
 ## [0.10.0](https://github.com/thannous/HEX_BC/compare/v0.9.0...v0.10.0) (2026-12-01)
 
 
