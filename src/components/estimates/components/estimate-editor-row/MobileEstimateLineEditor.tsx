@@ -288,7 +288,7 @@ export function MobileEstimateLineEditor({
             </div>
           </section>
 
-          <section className="space-y-4 rounded-card border border-info-border bg-info-subtle/60 p-4" aria-label="Fournitures">
+          <section className="space-y-4 rounded-card border estimate-panel--fo p-4" aria-label="Fournitures">
             <SectionTitle>Fournitures</SectionTitle>
             <Field label="Prix d'achat unitaire HT">
               <DecimalDraftInput
@@ -324,7 +324,7 @@ export function MobileEstimateLineEditor({
           </section>
 
           {isV3 ? (
-            <section className="space-y-4 rounded-card border border-border p-4" aria-label="Prix de vente">
+            <section className="space-y-4 rounded-card border estimate-panel--sale p-4" aria-label="Prix de vente">
               <SectionTitle>Prix de vente</SectionTitle>
               <Field label={<UiText value="PU de vente imposé HT" />}>
                 <V3ImposedPuField item={item} className={inputClassName} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
@@ -365,7 +365,7 @@ export function MobileEstimateLineEditor({
             ) : null}
           </section>
 
-          <section className="space-y-4 rounded-card border border-warning-border bg-warning-subtle/70 p-4" aria-label="Main d'œuvre">
+          <section className="space-y-4 rounded-card border estimate-panel--mo p-4" aria-label="Main d'œuvre">
             <SectionTitle>Main d&apos;œuvre</SectionTitle>
             {isV3 ? (
               <>

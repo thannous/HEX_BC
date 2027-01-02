@@ -446,6 +446,7 @@ describe("Tableaux de lecture et d’impression", () => {
       { title: "PM - Réservation", metadata: {}, pricing_status: "for_memory" },
       { title: "Levage", metadata: {}, pricing_status: "out_of_scope" },
       { title: "Robinet, socle hors lot", metadata: {} },
+      { title: "FOURNITURE SEULE - Tube P235TR1", metadata: {} },
     ]);
     items[1].line_nature = "pose_only";
     const markup = renderEstimateDocument(items, {
@@ -457,6 +458,9 @@ describe("Tableaux de lecture et d’impression", () => {
     expect(text).toContain("POUR MÉMOIRE Réservation 2 u -");
     expect(text).toContain("HORS LOT Levage 2 u -");
     expect(text).toContain("Robinet, socle hors lot");
+    expect(text).toContain("FOURNITURE SEULE Tube P235TR1");
+    expect(text.match(/FOURNITURE SEULE/g)).toHaveLength(1);
+    expect(markup).toContain("<strong>P235TR1</strong>");
     expect(text.match(/POSE SEULE|POUR MÉMOIRE|HORS LOT/g)).toEqual(["POSE SEULE", "POUR MÉMOIRE", "HORS LOT"]);
   });
 

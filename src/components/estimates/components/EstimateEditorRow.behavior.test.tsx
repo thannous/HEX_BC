@@ -340,6 +340,38 @@ describe("EstimateEditorRow behavior", () => {
     expect(screen.queryByRole("button", familyHint)).toBeNull();
   });
 
+  it("distingue la fourniture explicite du choix interne et conserve le titre quand la pose est ajoutée", () => {
+    const marked = "FOURNITURE SEULE - Cartouche";
+    const row = (title: string, nature: "supply_only" | "supply_and_labor") => (
+      <EstimateV3GridProvider value={{ lines: new Map(), allowedTaxRatesBp: [2000] }}>
+        {createRowNode(createItem({ title, line_nature: nature, pricing_status: "priced" }))}
+      </EstimateV3GridProvider>
+    );
+    const { container, rerender } = render(row("Cartouche", "supply_only"));
+    const picker = () => container.querySelector(".estimate-line-nature-picker");
+    expect(picker()).not.toHaveAttribute("data-nature");
+    rerender(row(marked, "supply_only"));
+    expect(picker()).toHaveAttribute("data-nature", "supply_only");
+    expect(container.querySelector(".estimate-line-title__preview")).toHaveTextContent("Cartouche");
+    expect(screen.getByTestId("estimate-line-title-input")).toHaveValue(marked);
+    rerender(row(marked, "supply_and_labor"));
+    expect(picker()).toHaveAttribute("data-conflict", "true");
+    expect(container.querySelector(".estimate-line-title__preview")).toBeNull();
+    expect(screen.getByTestId("estimate-line-title-input")).toHaveValue(marked);
+    expect(rowActionSpies.onPatchItem).not.toHaveBeenCalled();
+  });
+
+  it.each(["for_memory", "out_of_scope"] as const)("privilégie le statut %s devant la nature", (status) => {
+    const { container } = render(
+      <EstimateV3GridProvider value={{ lines: new Map(), allowedTaxRatesBp: [2000] }}>
+        {createRowNode(createItem({ title: "Réservation", pricing_status: status, line_nature: "pose_only" }))}
+      </EstimateV3GridProvider>,
+    );
+    expect(screen.getByTestId("estimate-v3-line-state")).toHaveAttribute("data-note", status);
+    expect(container.querySelector(".estimate-line-nature-picker")).toBeNull();
+    expect(rowActionSpies.onPatchItem).not.toHaveBeenCalled();
+  });
+
   it("commits FO by UUID after explicit selection and preserves it on an unknown prefix", () => {
     const type = {
       id: "type-tube", code: "TUB", name: "Tube", default_fo_provision: 1.03, transport_fo_coefficient: null, preferred_supplier_id: null, tenant_id: "tenant-1", created_at: "", updated_at: "",

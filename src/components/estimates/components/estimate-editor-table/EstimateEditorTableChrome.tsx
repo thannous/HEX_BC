@@ -349,7 +349,7 @@ export function EstimateEditorTableChrome({
                 }}
                 aria-hidden="true"
               >
-                Fournitures
+                FO · Fourniture
               </div>
               <div
                 className="estimate-super-head__group estimate-super-head__group--mo"
@@ -358,7 +358,7 @@ export function EstimateEditorTableChrome({
                 }}
                 aria-hidden="true"
               >
-                Main d&apos;oeuvre
+                MO · Main-d&apos;œuvre
               </div>
               <div
                 className="estimate-super-head__group estimate-super-head__group--margin"

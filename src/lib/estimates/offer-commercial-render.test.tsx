@@ -807,14 +807,15 @@ describe("captured commercial company — real HTML/PDF integration before rende
   }
 
   it.each([true, false])("préfixe les désignations du portail et du PDF sans modifier les montants (trame A %s)", async templateA => {
-    const base = manyRates(2);
+    const base = manyRates(3);
     const priced = base.rows[0]!;
     const note = { ...priced, unitSaleHtCents: null, saleHtCents: 0 };
     const contract = parseClientContract2Snapshot({ ...base, rows: [
       { ...priced, title: "Compteur, pose seule, fourniture client", poseOnly: true },
       { ...base.rows[1], title: "Socle béton hors lot" },
-      { ...note, position: 2, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", title: "PM - Réservation", pricingStatus: "for_memory", poseOnly: true },
-      { ...note, position: 3, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Hors lot : Grutage", pricingStatus: "out_of_scope" },
+      { ...base.rows[2], title: "FOURNITURE SEULE - Tube acier P235TR1 DN150" },
+      { ...note, position: 3, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", title: "PM - Réservation", pricingStatus: "for_memory", poseOnly: true },
+      { ...note, position: 4, id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", title: "Hors lot : Grutage", pricingStatus: "out_of_scope" },
     ] });
     const input = { templateA, contract, layout: { ...layout(), includeTerms: false }, terms: null };
     const html = htmlText(renderToStaticMarkup(createElement(renderer.CommercialEstimateDocument, input)));
@@ -822,6 +823,8 @@ describe("captured commercial company — real HTML/PDF integration before rende
     for (const text of [html, pdf]) {
       expect(text).toContain("POSE SEULE Compteur, fourniture client 1 u 100,00 € 100,00 €");
       expect(text).toContain("Socle béton hors lot 1 u 100,00 € 100,00 €");
+      expect(text).toContain("FOURNITURE SEULE Tube acier P235TR1 DN150 1 u 100,00 € 100,00 €");
+      expect(text.match(/FOURNITURE SEULE/g)).toHaveLength(1);
       expect(text).toContain("POUR MÉMOIRE Réservation 1 u - HORS LOT Grutage 1 u -");
       expect(text.match(/POSE SEULE|POUR MÉMOIRE|HORS LOT/g)).toEqual(["POSE SEULE", "POUR MÉMOIRE", "HORS LOT"]);
     }

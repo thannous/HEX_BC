@@ -1,6 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import { EstimateLineNatureSelect } from "./EstimateLineNatureSelect";
+import { SUPPLY_ONLY_PREFIX } from "@/lib/estimates/document-mention";
 import { LinePricingDetails } from "./LinePricingDetails";
 import type { ReactNode } from "react";
 
@@ -94,6 +96,12 @@ export function LineMoreMenuBody({
       ) : null}
       <div className="estimate-line-more__state">{lineStateNodes}</div>
       {isV3 ? <V3LineStateControls item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} /> : null}
+      {isV3 && (item.pricing_status === "for_memory" || item.pricing_status === "out_of_scope") ? (
+        <EstimateLineNatureSelect item={item} isReadOnly={isReadOnly} onPatchItem={onPatchItem} />
+      ) : null}
+      {isV3 && !isReadOnly && item.pricing_status === "priced" && item.line_nature === "supply_only" && !item.title.startsWith(SUPPLY_ONLY_PREFIX) ? (
+        <p className="text-xs text-muted-foreground">Pour imprimer la mention, commencez le titre par « {SUPPLY_ONLY_PREFIX.trim()} », puis ajoutez un espace et la désignation.</p>
+      ) : null}
       {isV3 && item.pricing_status === "priced" ? (
         <V3SiteCostControl
           item={item}
