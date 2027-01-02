@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { downloadBlob } from "@/lib/browser-download";
+import { downloadFilename } from "@/lib/profile-export/filename";
 import { INCOMPLETE_QUOTES_HEADER, type ExportOwner, type Inventory, type Preview, type Selection } from "@/lib/profile-export/selection";
 
 export type Sample = Preview | { text: string } | { blob: Blob };
@@ -63,10 +64,13 @@ export function useExportRequest({ userId, tenantId, role }: ExportOwner) {
     download: (selection: Selection, done: (incompleteQuotes: number) => void) =>
       run("archive", selection, async response => {
         if (response.headers.get("Content-Type") !== "application/zip") throw new Error();
-        const filename = response.headers.get("Content-Disposition")?.match(/MergeOne-\d{4}-\d{2}-\d{2}\.zip/)?.[0];
+        const incomplete = Number(response.headers.get(INCOMPLETE_QUOTES_HEADER));
+        const filename = downloadFilename(response, {
+          format: "zip", items: selection.items, extras: selection.extras, incomplete: incomplete > 0,
+        });
         const blob = await response.blob();
         if (!blob.size) throw new Error();
-        return { blob, filename: filename ?? "MergeOne.zip", incomplete: Number(response.headers.get(INCOMPLETE_QUOTES_HEADER)) };
+        return { blob, filename, incomplete };
       }, ({ blob, filename, incomplete }) => { downloadBlob(blob, filename); done(incomplete); }),
   };
 }

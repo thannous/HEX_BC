@@ -8,6 +8,7 @@ import { docxMime, type Entry } from "@/lib/profile-export/document/contents";
 import { draftEntries } from "@/lib/profile-export/document/drafts";
 import { modelEntries } from "@/lib/profile-export/document/templates";
 import { makeWord } from "@/lib/profile-export/document/word";
+import { exportFilename } from "@/lib/profile-export/filename";
 import { assertOwnRequest, ownerContext, ownerShape, privateHeaders as headers } from "@/lib/profile-export/owner-request";
 
 export const runtime = "nodejs";
@@ -52,9 +53,10 @@ async function respond(request: Request) {
   request.signal.throwIfAborted();
   const date = new Date();
   const bytes = makeWord(sheets, date);
+  const filename = exportFilename({ format: "docx", chapters: sheets.map(sheet => sheet.chapter) }, date, request.url);
   return new Response(new Uint8Array(bytes), { headers: {
     ...headers, "Content-Type": docxMime,
-    "Content-Disposition": 'attachment; filename="MergeOne-modeles-' + date.toISOString().slice(0, 10) + '.docx"',
+    "Content-Disposition": `attachment; filename="${filename}"`,
   } });
 }
 

@@ -49,7 +49,8 @@ it("lists and previews real file names before requesting the selected ZIP", asyn
     .mockResolvedValueOnce(Response.json({ files: [file, { name: "Inventaire.txt", detail: "Contenu" }], notes: [], quotes: [] }))
     .mockResolvedValueOnce(Response.json({ sheets: [{ name: "Articles", rows: [["Tube démo"]] }] }))
     .mockResolvedValueOnce(new Response("zip", { headers: {
-      "Content-Type": "application/zip", "Content-Disposition": 'attachment; filename="MergeOne-2026-03-26.zip"',
+      "Content-Type": "application/zip",
+      "Content-Disposition": 'attachment; filename="MG1_Bibliotheque-metier_2026-03-26_10h20m00_9f12bc1571e452a2.zip"',
     } }));
   vi.stubGlobal("fetch", fetch);
   const user = userEvent.setup();
@@ -61,7 +62,9 @@ it("lists and previews real file names before requesting the selected ZIP", asyn
   expect(await dialog.findByText("Tube démo")).toBeVisible();
   await user.click(dialog.getByRole("button", { name: "Retour aux fichiers" }));
   await user.click(dialog.getByRole("button", { name: "Télécharger le ZIP" }));
-  await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(expect.anything(), "MergeOne-2026-03-26.zip"));
+  await waitFor(() => expect(downloadBlob).toHaveBeenCalledWith(
+    expect.anything(), "MG1_Bibliotheque-metier_2026-03-26_10h20m00_9f12bc1571e452a2.zip",
+  ));
   const requests = fetch.mock.calls.map(([, options]) => JSON.parse(options.body));
   expect(requests.map(r => r.mode)).toEqual(["inventory", "preview", "archive"]);
   expect(requests[1].file).toBe(file.name);

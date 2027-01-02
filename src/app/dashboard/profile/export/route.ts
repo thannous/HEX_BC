@@ -3,6 +3,7 @@ import { z } from "zod";
 import { ApiError, badRequest, forbidden, notFound } from "@/lib/http/api-error";
 import { parseJsonBody } from "@/lib/http/request";
 import { runInRouteRequestScope } from "@/lib/http/route-request-scope";
+import { exportFilename } from "@/lib/profile-export/filename";
 import { assertOwnRequest, ownerContext, ownerShape, privateHeaders as headers } from "@/lib/profile-export/owner-request";
 import { archive, planExport, previewWorkbook, UNFINISHED_QUOTES, unfinishedQuotes } from "@/lib/profile-export/plan";
 import { availableSections, INCOMPLETE_QUOTES_HEADER, optionIds, sectionIds } from "@/lib/profile-export/selection";
@@ -48,9 +49,12 @@ async function respond(request: Request) {
     return Response.json({ text: new TextDecoder().decode(bytes.slice(0, 16_384)) }, { headers });
   }
   const zip = await archive(plan, request.signal);
+  const filename = exportFilename({
+    format: "zip", items: input.items, extras: input.extras, incomplete: incomplete.size > 0,
+  }, new Date(date), request.url);
   return new Response(new Uint8Array(zip), { headers: {
     ...headers, "Content-Type": "application/zip",
-    "Content-Disposition": `attachment; filename="MergeOne-${date.slice(0, 10)}.zip"`,
+    "Content-Disposition": `attachment; filename="${filename}"`,
     // The screen tells it beside the download: the inventory is only read once the archive is open.
     [INCOMPLETE_QUOTES_HEADER]: String(incomplete.size),
   } });

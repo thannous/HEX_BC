@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { downloadBlob } from "@/lib/browser-download";
 import { docxMime, type Contents, type Sheet } from "@/lib/profile-export/document/contents";
+import { downloadFilename } from "@/lib/profile-export/filename";
 import type { ExportOwner } from "@/lib/profile-export/selection";
 
 type Operation = "models" | "drafts" | "download";
@@ -81,8 +82,9 @@ export function useDocumentRequest(owner: ExportOwner) {
       if (response.headers.get("Content-Type") !== docxMime) throw new Error("Format inattendu.");
       const blob = await response.blob();
       if (!blob.size) throw new Error("Document vide.");
-      const filename = response.headers.get("Content-Disposition")?.match(/MergeOne-modeles-\d{4}-\d{2}-\d{2}\.docx/)?.[0];
-      if (!signal.aborted) downloadBlob(blob, filename ?? "MergeOne-modeles.docx");
+      const chapters = [...models, ...(drafts?.sheets ?? [])]
+        .filter(sheet => selected.includes(sheet.id)).map(sheet => sheet.chapter);
+      if (!signal.aborted) downloadBlob(blob, downloadFilename(response, { format: "docx", chapters }));
     });
   }
 

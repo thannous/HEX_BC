@@ -65,6 +65,7 @@ it("keeps the active ZIP preset while previewing, changing and downloading just 
   fetch.mockResolvedValueOnce(new Response("document", { headers: { "Content-Type": docxMime } }));
   await user.click(button("Télécharger le document"));
   await waitFor(() => expect(downloadBlob).toHaveBeenCalledTimes(1));
+  expect(downloadBlob).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^MG1_.*Trames-Clients_.+\.docx$/));
   expect(fetch.mock.calls.map(([url]) => url)).toEqual(Array(3).fill("/dashboard/profile/document"));
   expect(fetch.mock.calls.map(([, options]) => JSON.parse(options.body).mode)).toEqual(["models", "drafts", "download"]);
   expect(JSON.parse(fetch.mock.calls[2][1].body).ids).toEqual(["2"]);
